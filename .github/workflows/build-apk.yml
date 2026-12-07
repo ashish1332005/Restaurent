@@ -82,7 +82,10 @@ jobs:
       - name: Extract APK SHA-1 Fingerprint
         id: apk_sha1
         run: |
-          SHA1=$(keytool -printcert -jarfile ./restaurant-app.apk 2>/dev/null | grep -i "SHA1:" | awk '{print $2}' | head -n 1 || true)
+          SHA1=$(keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android -keypass android 2>/dev/null | grep -i "SHA1:" | awk '{print $2}' | head -n 1 || true)
+          if [ -z "$SHA1" ]; then
+            SHA1=$(keytool -printcert -jarfile ./restaurant-app.apk 2>/dev/null | grep -i "SHA1:" | awk '{print $2}' | head -n 1 || true)
+          fi
           echo "APK SHA-1 Fingerprint: ${SHA1}"
           echo "sha1=${SHA1}" >> "$GITHUB_OUTPUT"
 

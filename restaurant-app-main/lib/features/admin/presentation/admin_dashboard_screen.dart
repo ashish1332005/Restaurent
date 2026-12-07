@@ -7,6 +7,7 @@ import '../../../core/storage/local_storage.dart';
 import '../../../core/theme/hospitality_theme.dart';
 import '../../../core/theme/royal_admin_ui.dart';
 import 'admin_operations_panel.dart';
+import 'widgets/desktop_admin_shell.dart';
 
 class AdminDashboardScreen extends StatefulWidget {
   const AdminDashboardScreen({super.key});
@@ -17,7 +18,9 @@ class AdminDashboardScreen extends StatefulWidget {
 class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   final scaffoldKey = GlobalKey<ScaffoldState>();
   int selected = 0;
+  bool sidebarCollapsed = false;
   late final String role;
+  late final String userName;
   late Future<List<List<Map<String, dynamic>>>> data;
   List<Map<String, dynamic>> branches = const [];
   String? branchId;
@@ -45,6 +48,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     role = LocalStorage.getRole() ?? '';
     selected = _allowedPages(role).first;
     final profile = LocalStorage.getCustomerProfile() ?? const {};
+    userName = '${profile['name'] ?? 'Owner'}'.trim();
     final storedBranch = '${profile['branchId'] ?? ''}'.trim();
     branchId = storedBranch.isEmpty ? null : storedBranch;
     data = _load();
@@ -207,22 +211,106 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     ),
   );
 
+  Future<void> _signOut() async {
+    await LocalStorage.clearToken();
+    if (!mounted) return;
+    context.go('/admin/login');
+  }
+
+  void _openCommandPalette() {
+    showDesktopCommandPalette(
+      context: context,
+      items: items,
+      allowedPages: _allowedPages(role),
+      onSelectPage: (page) => setState(() => selected = page),
+      onRefresh: () => setState(() => data = _load()),
+      onOpenPlans: () => context.push('/subscription'),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width >= 1050;
-    return Scaffold(
-      key: scaffoldKey,
-      backgroundColor: HospitalityColors.canvas,
-      drawer: wide ? null : Drawer(child: SafeArea(child: _nav(true))),
-      bottomNavigationBar: wide ? null : _mobileNavigation(),
-      body: Row(
-        children: [
-          if (wide) SizedBox(width: 224, child: _nav(false)),
-          Expanded(child: _body(wide)),
-        ],
+    final allowed = _allowedPages(role);
+    return CallbackShortcuts(
+      bindings: <ShortcutActivator, VoidCallback>{
+        const SingleActivator(LogicalKeyboardKey.keyK, control: true):
+            _openCommandPalette,
+        const SingleActivator(LogicalKeyboardKey.keyK, meta: true):
+            _openCommandPalette,
+      },
+      child: Focus(
+        autofocus: true,
+        child: Scaffold(
+          key: scaffoldKey,
+          backgroundColor: wide
+              ? const Color(0xFFF8FAFC)
+              : HospitalityColors.canvas,
+          drawer: wide ? null : Drawer(child: SafeArea(child: _nav(true))),
+          bottomNavigationBar: wide ? null : _mobileNavigation(),
+          body: Row(
+            children: [
+              if (wide)
+                DesktopAdminSidebar(
+                  items: items,
+                  allowedPages: allowed,
+                  selected: selected,
+                  collapsed: sidebarCollapsed,
+                  userName: userName,
+                  userRole: role,
+                  onSelect: (page) => setState(() => selected = page),
+                  onToggleCollapse: () =>
+                      setState(() => sidebarCollapsed = !sidebarCollapsed),
+                  onSignOut: _signOut,
+                ),
+              Expanded(
+                child: wide
+                    ? Column(
+                        children: [
+                          DesktopCommandTopBar(
+                            pageTitle: items[selected].$2,
+                            branches: branches,
+                            branchId: branchId,
+                            branchesLoading: branchesLoading,
+                            canTakeOrder: allowed.contains(5),
+                            onSelectBranch: _selectBranch,
+                            onOpenSearch: _openCommandPalette,
+                            onTakeOrder: () => setState(() => selected = 5),
+                            onOpenPlans: () => context.push('/subscription'),
+                            onRefresh: () => setState(() => data = _load()),
+                          ),
+                          Expanded(child: _desktopBody()),
+                        ],
+                      )
+                    : _body(wide),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
+
+  Widget _desktopBody() => SingleChildScrollView(
+    padding: selected == 0
+        ? const EdgeInsets.fromLTRB(28, 24, 28, 36)
+        : const EdgeInsets.fromLTRB(28, 22, 28, 32),
+    child: Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 1440),
+        child: selected == 0
+            ? _dashboard(wide: true)
+            : selected <= 11
+            ? AdminOperationsPanel(
+                page: selected,
+                data: data,
+                reload: () => setState(() => data = _load()),
+                branchId: branchId,
+              )
+            : const SizedBox.shrink(),
+      ),
+    ),
+  );
 
   Widget _nav(bool drawer) => ColoredBox(
     color: HospitalityColors.ink,
@@ -413,7 +501,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             : EdgeInsets.all(wide ? 28 : 18),
         sliver: SliverToBoxAdapter(
           child: selected == 0
-              ? _dashboard()
+              ? _dashboard(wide: false)
               : selected <= 11
               ? AdminOperationsPanel(
                   page: selected,
@@ -426,7 +514,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       ),
     ],
   );
-  Widget _dashboard() => FutureBuilder<List<List<Map<String, dynamic>>>>(
+  Widget _dashboard({bool wide = false}) =>
+      FutureBuilder<List<List<Map<String, dynamic>>>>(
     future: data,
     builder: (_, snapshot) {
       if (snapshot.connectionState == ConnectionState.waiting) {
@@ -532,6 +621,25 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       final pending = orders
           .where((order) => order['status'] == 'Pending')
           .length;
+      if (wide) {
+        return _desktopExecutiveDashboard(
+          now: now,
+          sales: sales,
+          active: active,
+          pending: pending,
+          ready: ready,
+          occupied: occupied,
+          totalTables: tables.length,
+          paidCount: paid.length,
+          unpaidCount: unpaid.length,
+          cleaning: cleaning,
+          unavailable: unavailable,
+          rankedDishes: rankedDishes,
+          lowSellingCount: lowSelling.length,
+          regularsCount: regulars.length,
+          trackedDishesCount: dishSales.length,
+        );
+      }
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -792,6 +900,604 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         ],
       );
     },
+  );
+
+  Widget _desktopExecutiveDashboard({
+    required DateTime now,
+    required double sales,
+    required int active,
+    required int pending,
+    required int ready,
+    required int occupied,
+    required int totalTables,
+    required int paidCount,
+    required int unpaidCount,
+    required int cleaning,
+    required int unavailable,
+    required List<MapEntry<String, int>> rankedDishes,
+    required int lowSellingCount,
+    required int regularsCount,
+    required int trackedDishesCount,
+  }) {
+    final greeting = now.hour < 12
+        ? 'Good morning'
+        : now.hour < 17
+        ? 'Good afternoon'
+        : 'Good evening';
+    final avgBill = paidCount == 0 ? 0.0 : sales / paidCount;
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    final dateLabel = '${now.day} ${months[now.month - 1]} ${now.year}';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Executive Welcome Strip
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '$greeting, ${userName.isEmpty ? 'Owner' : userName}',
+                    style: GoogleFonts.dmSans(
+                      color: const Color(0xFF0F172A),
+                      fontSize: 26,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.6,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Live restaurant pulse for $dateLabel • $active active orders in progress',
+                    style: GoogleFonts.dmSans(
+                      color: const Color(0xFF64748B),
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                _desktopQuickPill(
+                  icon: Icons.receipt_long_rounded,
+                  label: 'Live Orders',
+                  onTap: () => setState(() => selected = 1),
+                ),
+                _desktopQuickPill(
+                  icon: Icons.table_restaurant_rounded,
+                  label: 'Floor Plan',
+                  onTap: () => setState(() => selected = 3),
+                ),
+                _desktopQuickPill(
+                  icon: Icons.soup_kitchen_rounded,
+                  label: 'Kitchen KDS',
+                  onTap: () => setState(() => selected = 4),
+                ),
+              ],
+            ),
+          ],
+        ),
+        const SizedBox(height: 22),
+        // 4-Column Shadcn KPI Grid
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final cols = constraints.maxWidth >= 900 ? 4 : 2;
+            const gap = 16.0;
+            final cardW = (constraints.maxWidth - gap * (cols - 1)) / cols;
+            return Wrap(
+              spacing: gap,
+              runSpacing: gap,
+              children: [
+                SizedBox(
+                  width: cardW,
+                  child: DesktopKpiCard(
+                    icon: Icons.currency_rupee_rounded,
+                    accent: const Color(0xFF16A34A),
+                    label: "Today's Revenue",
+                    value: '₹${sales.toStringAsFixed(0)}',
+                    badge: '$paidCount paid',
+                    onTap: () => setState(() => selected = 10),
+                  ),
+                ),
+                SizedBox(
+                  width: cardW,
+                  child: DesktopKpiCard(
+                    icon: Icons.shopping_bag_outlined,
+                    accent: const Color(0xFF2563EB),
+                    label: 'Active Orders',
+                    value: '$active',
+                    badge: '$pending new',
+                    onTap: () => setState(() => selected = 1),
+                  ),
+                ),
+                SizedBox(
+                  width: cardW,
+                  child: DesktopKpiCard(
+                    icon: Icons.table_restaurant_outlined,
+                    accent: const Color(0xFF7C3AED),
+                    label: 'Occupied Tables',
+                    value: '$occupied / $totalTables',
+                    badge: '$cleaning cleaning',
+                    onTap: () => setState(() => selected = 3),
+                  ),
+                ),
+                SizedBox(
+                  width: cardW,
+                  child: DesktopKpiCard(
+                    icon: Icons.receipt_long_outlined,
+                    accent: const Color(0xFFD97706),
+                    label: 'Avg. Bill Value',
+                    value: '₹${avgBill.toStringAsFixed(0)}',
+                    badge: '$unpaidCount unpaid',
+                    onTap: () => setState(() => selected = 10),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+        const SizedBox(height: 22),
+        // 2-Column Bento Grid
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Left Bento Column (Floor & Operations)
+            Expanded(
+              flex: 7,
+              child: Column(
+                children: [
+                  _desktopBentoCard(
+                    title: 'Live Operations Pulse',
+                    subtitle: 'Real-time kitchen, floor & billing status',
+                    actionLabel: 'Open Orders',
+                    onAction: () => setState(() => selected = 1),
+                    child: LayoutBuilder(
+                      builder: (context, c) {
+                        const gap = 12.0;
+                        final w = (c.maxWidth - gap) / 2;
+                        return Wrap(
+                          spacing: gap,
+                          runSpacing: gap,
+                          children: [
+                            _desktopMiniStat(
+                              width: w,
+                              icon: Icons.soup_kitchen_rounded,
+                              color: const Color(0xFF7C3AED),
+                              title: 'Kitchen Pending',
+                              value: '$pending',
+                              onTap: () => setState(() => selected = 4),
+                            ),
+                            _desktopMiniStat(
+                              width: w,
+                              icon: Icons.room_service_rounded,
+                              color: const Color(0xFF2563EB),
+                              title: 'Ready to Serve',
+                              value: '$ready',
+                              onTap: () => setState(() => selected = 6),
+                            ),
+                            _desktopMiniStat(
+                              width: w,
+                              icon: Icons.payments_outlined,
+                              color: const Color(0xFFDC2626),
+                              title: 'Unpaid Bills',
+                              value: '$unpaidCount',
+                              onTap: () => setState(() => selected = 1),
+                            ),
+                            _desktopMiniStat(
+                              width: w,
+                              icon: Icons.cleaning_services_outlined,
+                              color: const Color(0xFF0D9488),
+                              title: 'Tables Cleaning',
+                              value: '$cleaning',
+                              onTap: () => setState(() => selected = 3),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  _desktopBentoCard(
+                    title: 'Business Health & Insights',
+                    subtitle: 'Customer loyalty & catalog availability',
+                    actionLabel: 'Full Analytics',
+                    onAction: () => setState(() => selected = 10),
+                    child: LayoutBuilder(
+                      builder: (context, c) {
+                        const gap = 12.0;
+                        final w = (c.maxWidth - gap) / 2;
+                        return Wrap(
+                          spacing: gap,
+                          runSpacing: gap,
+                          children: [
+                            _desktopMiniStat(
+                              width: w,
+                              icon: Icons.groups_outlined,
+                              color: const Color(0xFF2563EB),
+                              title: 'Repeat Guests',
+                              value: '$regularsCount guests',
+                            ),
+                            _desktopMiniStat(
+                              width: w,
+                              icon: Icons.local_fire_department_outlined,
+                              color: const Color(0xFFEA580C),
+                              title: 'Active Dishes',
+                              value: '$trackedDishesCount tracked',
+                            ),
+                            _desktopMiniStat(
+                              width: w,
+                              icon: Icons.inventory_2_outlined,
+                              color: const Color(0xFF475569),
+                              title: 'Sold Out / Hidden',
+                              value: '$unavailable items',
+                              onTap: () => setState(() => selected = 2),
+                            ),
+                            _desktopMiniStat(
+                              width: w,
+                              icon: Icons.trending_down_rounded,
+                              color: const Color(0xFFD97706),
+                              title: 'Low-Moving Items',
+                              value: '$lowSellingCount items',
+                              onTap: () => setState(() => selected = 2),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 18),
+            // Right Bento Column (Top Dishes & Quick Launch)
+            Expanded(
+              flex: 5,
+              child: Column(
+                children: [
+                  _desktopBentoCard(
+                    title: 'Top Selling Dishes',
+                    subtitle: 'Best performers from paid orders',
+                    actionLabel: 'Report',
+                    onAction: () => setState(() => selected = 10),
+                    child: rankedDishes.isEmpty
+                        ? Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 20),
+                            child: Center(
+                              child: Text(
+                                'Completed orders will populate your bestseller leaderboard here.',
+                                textAlign: TextAlign.center,
+                                style: GoogleFonts.dmSans(
+                                  color: const Color(0xFF64748B),
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                          )
+                        : Column(
+                            children: rankedDishes.take(5).toList().indexed.map(
+                              (entry) {
+                                final rank = entry.$1 + 1;
+                                final dish = entry.$2;
+                                return Container(
+                                  margin: const EdgeInsets.only(bottom: 8),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 10,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFF8FAFC),
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(
+                                      color: const Color(0xFFE2E8F0),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Container(
+                                        width: 26,
+                                        height: 26,
+                                        alignment: Alignment.center,
+                                        decoration: BoxDecoration(
+                                          color: rank == 1
+                                              ? const Color(0xFFFEF3C7)
+                                              : Colors.white,
+                                          borderRadius:
+                                              BorderRadius.circular(7),
+                                          border: Border.all(
+                                            color: rank == 1
+                                                ? const Color(0xFFF59E0B)
+                                                : const Color(0xFFE2E8F0),
+                                          ),
+                                        ),
+                                        child: Text(
+                                          '#$rank',
+                                          style: GoogleFonts.dmSans(
+                                            color: rank == 1
+                                                ? const Color(0xFFB45309)
+                                                : const Color(0xFF475569),
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: Text(
+                                          dish.key,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: GoogleFonts.dmSans(
+                                            color: const Color(0xFF0F172A),
+                                            fontSize: 13.5,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ),
+                                      Text(
+                                        '${dish.value} sold',
+                                        style: GoogleFonts.dmSans(
+                                          color: const Color(0xFF16A34A),
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              },
+                            ).toList(),
+                          ),
+                  ),
+                  const SizedBox(height: 16),
+                  _desktopBentoCard(
+                    title: 'Workspace Shortcuts',
+                    subtitle: '1-click access to daily tools',
+                    child: Wrap(
+                      spacing: 10,
+                      runSpacing: 10,
+                      children: [
+                        _desktopShortcutChip(
+                          icon: Icons.restaurant_menu_rounded,
+                          label: 'Edit Menu',
+                          onTap: () => setState(() => selected = 2),
+                        ),
+                        _desktopShortcutChip(
+                          icon: Icons.inventory_2_outlined,
+                          label: 'Inventory',
+                          onTap: () => setState(() => selected = 7),
+                        ),
+                        _desktopShortcutChip(
+                          icon: Icons.groups_outlined,
+                          label: 'Staff',
+                          onTap: () => setState(() => selected = 8),
+                        ),
+                        _desktopShortcutChip(
+                          icon: Icons.settings_outlined,
+                          label: 'Settings & GPS',
+                          onTap: () => setState(() => selected = 11),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _desktopQuickPill({
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+  }) => OutlinedButton.icon(
+    onPressed: onTap,
+    style: OutlinedButton.styleFrom(
+      backgroundColor: Colors.white,
+      foregroundColor: const Color(0xFF0F172A),
+      side: const BorderSide(color: Color(0xFFE2E8F0)),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+    ),
+    icon: Icon(icon, size: 16, color: const Color(0xFF475569)),
+    label: Text(
+      label,
+      style: GoogleFonts.dmSans(fontSize: 13, fontWeight: FontWeight.w600),
+    ),
+  );
+
+  Widget _desktopBentoCard({
+    required String title,
+    required String subtitle,
+    String? actionLabel,
+    VoidCallback? onAction,
+    required Widget child,
+  }) => Container(
+    width: double.infinity,
+    padding: const EdgeInsets.all(20),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(14),
+      border: Border.all(color: const Color(0xFFE2E8F0)),
+      boxShadow: [
+        BoxShadow(
+          color: Colors.black.withValues(alpha: 0.025),
+          blurRadius: 10,
+          offset: const Offset(0, 3),
+        ),
+      ],
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: GoogleFonts.dmSans(
+                      color: const Color(0xFF0F172A),
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: GoogleFonts.dmSans(
+                      color: const Color(0xFF64748B),
+                      fontSize: 12.5,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (actionLabel != null && onAction != null)
+              TextButton(
+                onPressed: onAction,
+                style: TextButton.styleFrom(
+                  foregroundColor: const Color(0xFFD97706),
+                  textStyle: GoogleFonts.dmSans(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(actionLabel),
+                    const SizedBox(width: 3),
+                    const Icon(Icons.arrow_forward_rounded, size: 14),
+                  ],
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        child,
+      ],
+    ),
+  );
+
+  Widget _desktopMiniStat({
+    required double width,
+    required IconData icon,
+    required Color color,
+    required String title,
+    required String value,
+    VoidCallback? onTap,
+  }) => SizedBox(
+    width: width,
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(11),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: const Color(0xFFF8FAFC),
+          borderRadius: BorderRadius.circular(11),
+          border: Border.all(color: const Color(0xFFE2E8F0)),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(9),
+              ),
+              child: Icon(icon, color: color, size: 18),
+            ),
+            const SizedBox(width: 11),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.dmSans(
+                      color: const Color(0xFF64748B),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    value,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.dmSans(
+                      color: const Color(0xFF0F172A),
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Widget _desktopShortcutChip({
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+  }) => InkWell(
+    onTap: onTap,
+    borderRadius: BorderRadius.circular(10),
+    child: Container(
+      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 16, color: const Color(0xFF334155)),
+          const SizedBox(width: 7),
+          Text(
+            label,
+            style: GoogleFonts.dmSans(
+              color: const Color(0xFF0F172A),
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    ),
   );
 
   Widget _royalDashboardHeader({
