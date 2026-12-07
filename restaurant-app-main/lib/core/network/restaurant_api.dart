@@ -129,6 +129,25 @@ class RestaurantApi {
     return response.data ?? const {};
   }
 
+  static Future<Map<String, dynamic>> sendEmailOtp(String email) async {
+    final response = await _client.post<Map<String, dynamic>>(
+      '/auth/email/send-otp',
+      data: {'email': email.trim()},
+    );
+    return response.data ?? const {};
+  }
+
+  static Future<Map<String, dynamic>> verifyEmailOtp({
+    required String email,
+    required String otp,
+  }) async {
+    final response = await _client.post<Map<String, dynamic>>(
+      '/auth/email/verify-otp',
+      data: {'email': email.trim(), 'otp': otp.trim()},
+    );
+    return response.data ?? const {};
+  }
+
   static Future<List<Map<String, dynamic>>> getMenuItems({
     String? branchId,
   }) async {

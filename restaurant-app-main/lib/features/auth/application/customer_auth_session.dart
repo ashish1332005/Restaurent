@@ -227,6 +227,20 @@ class CustomerAuthSession {
     );
   }
 
+  static Future<String> loginWithEmailOtp({
+    required String email,
+    required String otp,
+  }) async {
+    final response = await RestaurantApi.verifyEmailOtp(
+      email: email,
+      otp: otp,
+    );
+    return _persistAuthenticatedCustomer(
+      response,
+      fallbackProfile: {'email': email.trim()},
+    );
+  }
+
   static Future<String> _persistAuthenticatedCustomer(
     Map<String, dynamic> response, {
     Map<String, dynamic>? fallbackProfile,

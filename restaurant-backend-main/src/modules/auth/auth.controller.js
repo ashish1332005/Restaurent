@@ -5,6 +5,11 @@ const Role = require('../../models/Role.model');
 const Restaurant = require('../../models/Restaurant.model');
 const Branch = require('../../models/Branch.model');
 const Subscription = require('../../models/Subscription.model');
+const EmailOtp = require('../../models/EmailOtp.model');
+const {
+    sendVerificationOtpEmail,
+    sendLoginConfirmationEmail
+} = require('../../services/email.service');
 const https = require('https');
 const crypto = require('crypto');
 
@@ -580,6 +585,13 @@ exports.googleAdminAuth = async (req, res, next) => {
             });
 
             user = await User.findById(user._id).populate('role');
+            sendLoginConfirmationEmail({
+                to: googleProfile.email,
+                name: ownerName,
+                restaurantName: restaurant.name,
+                provider: 'Google',
+                isNewAccount: true
+            });
         } else {
             if (user.role?.name === CUSTOMER_ROLE_NAME) {
                 return res.status(403).json({
@@ -600,6 +612,10 @@ exports.googleAdminAuth = async (req, res, next) => {
                 user.googleId = googleProfile.googleId;
                 needsSave = true;
             }
+            if (!user.isEmailVerified) {
+                user.isEmailVerified = true;
+                needsSave = true;
+            }
             if (googleProfile.avatarUrl && !user.avatarUrl) {
                 user.avatarUrl = googleProfile.avatarUrl;
                 needsSave = true;
@@ -608,6 +624,13 @@ exports.googleAdminAuth = async (req, res, next) => {
                 await user.save();
             }
             restaurant = user.restaurantId ? await Restaurant.findById(user.restaurantId) : null;
+            sendLoginConfirmationEmail({
+                to: googleProfile.email,
+                name: user.name,
+                restaurantName: restaurant?.name || 'Your Restaurant',
+                provider: 'Google',
+                isNewAccount: false
+            });
         }
 
         const token = user.getSignedJwtToken();
@@ -644,6 +667,193 @@ exports.googleAdminAuth = async (req, res, next) => {
         return res.status(400).json({
             success: false,
             message: error.message || 'Google sign-in failed'
+        });
+    }
+};
+
+// @desc    Send 6-digit email verification / login OTP
+// @route   POST /api/v1/auth/email/send-otp
+// @access  Public
+exports.sendEmailOtp = async (req, res, next) => {
+    try {
+        const email = normalizeEmail(req.body.email);
+        if (!email || !/^\S+@\S+\.\S+$/.test(email)) {
+            return res.status(400).json({
+                success: false,
+                message: 'Please enter a valid email address.'
+            });
+        }
+
+        const existingUser = await User.findOne({ email }).lean();
+        const otp = String(crypto.randomInt(100000, 1000000));
+        const otpHash = crypto.createHash('sha256').update(otp).digest('hex');
+        const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+
+        await EmailOtp.deleteMany({ email });
+        await EmailOtp.create({ email, otpHash, expiresAt });
+
+        await sendVerificationOtpEmail({
+            to: email,
+            name: existingUser?.name || email.split('@')[0],
+            otp
+        });
+
+        return res.status(200).json({
+            success: true,
+            message: `Verification OTP sent to ${email}. Valid for 10 minutes.`
+        });
+    } catch (error) {
+        if (error?.statusCode) {
+            return res.status(error.statusCode).json({
+                success: false,
+                message: error.message
+            });
+        }
+        return res.status(500).json({
+            success: false,
+            message: error.message || 'Failed to send verification email.'
+        });
+    }
+};
+
+// @desc    Verify 6-digit email OTP and sign in / auto-register restaurant workspace
+// @route   POST /api/v1/auth/email/verify-otp
+// @access  Public
+exports.verifyEmailOtp = async (req, res, next) => {
+    try {
+        const email = normalizeEmail(req.body.email);
+        const otp = String(req.body.otp || '').replace(/\D/g, '').trim();
+        if (!email || otp.length !== 6) {
+            return res.status(400).json({
+                success: false,
+                message: 'Please enter a valid email and 6-digit OTP.'
+            });
+        }
+
+        const otpHash = crypto.createHash('sha256').update(otp).digest('hex');
+        const record = await EmailOtp.findOne({ email, otpHash });
+        if (!record || record.expiresAt <= new Date()) {
+            return res.status(400).json({
+                success: false,
+                message: 'Invalid or expired OTP. Please request a new code.'
+            });
+        }
+
+        await EmailOtp.deleteMany({ email });
+
+        let user = await User.findOne({ email }).populate('role');
+        let restaurant = null;
+        let isNewAccount = false;
+
+        if (!user) {
+            isNewAccount = true;
+            let role = await Role.findOne({ name: 'Restaurant Admin' });
+            if (!role) {
+                role = await Role.create({
+                    name: 'Restaurant Admin',
+                    restaurantId: null,
+                    isSystemRole: true,
+                    permissions: []
+                });
+            }
+
+            const ownerName =
+                String(req.body.name || '').trim() ||
+                email.split('@')[0] ||
+                'Restaurant Owner';
+            const now = new Date();
+            const trialExpiresAt = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+
+            restaurant = await Restaurant.create({
+                name: `${ownerName}'s Restaurant`,
+                ownerId: null,
+                subscriptionPlan: 'Pro',
+                subscriptionStatus: 'Trial',
+                subscriptionExpiresAt: trialExpiresAt,
+                isActive: true,
+                orderRadiusMeters: 100
+            });
+
+            const branch = await Branch.create({
+                restaurantId: restaurant._id,
+                name: 'Main Branch',
+                location: { address: '' },
+                contact: { email }
+            });
+
+            user = await User.create({
+                name: ownerName,
+                email,
+                authProvider: 'email_otp',
+                isEmailVerified: true,
+                password: crypto.randomBytes(24).toString('hex'),
+                role: role._id,
+                restaurantId: restaurant._id,
+                branchId: branch._id,
+                status: 'Active'
+            });
+
+            restaurant.ownerId = user._id;
+            await restaurant.save();
+
+            await Subscription.create({
+                restaurantId: restaurant._id,
+                plan: 'Pro',
+                status: 'Trial',
+                amount: 1999,
+                currency: 'INR',
+                startsAt: now,
+                expiresAt: trialExpiresAt
+            });
+
+            user = await User.findById(user._id).populate('role');
+        } else {
+            if (user.role?.name === CUSTOMER_ROLE_NAME) {
+                return res.status(403).json({
+                    success: false,
+                    message: 'This email is registered as a customer account, not a restaurant staff/owner account.'
+                });
+            }
+            if (user.status !== 'Active') {
+                return res.status(403).json({
+                    success: false,
+                    message: 'Account is not active'
+                });
+            }
+            if (!user.isEmailVerified) {
+                user.isEmailVerified = true;
+                await user.save();
+            }
+            restaurant = user.restaurantId ? await Restaurant.findById(user.restaurantId) : null;
+        }
+
+        sendLoginConfirmationEmail({
+            to: email,
+            name: user.name,
+            restaurantName: restaurant?.name || 'Your Restaurant',
+            provider: 'Email OTP',
+            isNewAccount
+        });
+
+        const token = user.getSignedJwtToken();
+        const responseUser = {
+            ...mapUserResponse(user, user.role?.name || 'Restaurant Admin'),
+            isEmailVerified: true,
+            subscriptionStatus: restaurant?.subscriptionStatus || 'Trial',
+            subscriptionPlan: restaurant?.subscriptionPlan || 'Pro',
+            subscriptionExpiresAt: restaurant?.subscriptionExpiresAt || null,
+            restaurantIsActive: restaurant ? restaurant.isActive === true : true
+        };
+
+        return res.status(200).json({
+            success: true,
+            token,
+            data: responseUser
+        });
+    } catch (error) {
+        return res.status(500).json({
+            success: false,
+            message: error.message || 'Email OTP verification failed.'
         });
     }
 };

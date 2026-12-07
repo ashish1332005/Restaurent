@@ -5,6 +5,8 @@ const {
     registerCustomer,
     googleCustomerAuth,
     googleAdminAuth,
+    sendEmailOtp,
+    verifyEmailOtp,
     forgotPassword,
     resetPassword,
     verifyOtp,
@@ -22,6 +24,8 @@ router.post('/register/restaurant', registerRestaurantOwner);
 router.post('/register/customer', registerCustomer);
 router.post('/google/customer', googleCustomerAuth);
 router.post('/google/admin', googleAdminAuth);
+router.post('/email/send-otp', sendEmailOtp);
+router.post('/email/verify-otp', verifyEmailOtp);
 router.post('/forgot-password', forgotPassword);
 router.post('/reset-password', resetPassword);
 router.post('/verify-otp', verifyOtp);

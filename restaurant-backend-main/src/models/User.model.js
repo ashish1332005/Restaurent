@@ -21,7 +21,7 @@ const userSchema = new mongoose.Schema({
     phone: {
         type: String,
         required: function() {
-            return this.authProvider !== 'google';
+            return !['google', 'email_otp'].includes(this.authProvider);
         },
         unique: true,
         sparse: true,
@@ -43,8 +43,12 @@ const userSchema = new mongoose.Schema({
     },
     authProvider: {
         type: String,
-        enum: ['password', 'google'],
+        enum: ['password', 'google', 'email_otp'],
         default: 'password'
+    },
+    isEmailVerified: {
+        type: Boolean,
+        default: false
     },
     savedCards: [
         {
@@ -78,7 +82,7 @@ const userSchema = new mongoose.Schema({
     password: {
         type: String,
         required: function() {
-            return this.authProvider !== 'google';
+            return !['google', 'email_otp'].includes(this.authProvider);
         },
         minlength: 6,
         select: false // Do not return password by default

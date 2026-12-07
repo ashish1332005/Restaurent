@@ -119,6 +119,190 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
     }
   }
 
+  Future<void> _showEmailOtpDialog() async {
+    final emailCtrl = TextEditingController();
+    final otpCtrl = TextEditingController();
+    var otpSent = false;
+    var busy = false;
+    String? dialogError;
+    String? info;
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+          ),
+          title: const Row(
+            children: [
+              Icon(Icons.mark_email_read_outlined, color: Color(0xFFC99B4C)),
+              SizedBox(width: 8),
+              Expanded(child: Text('Email OTP Login')),
+            ],
+          ),
+          content: SizedBox(
+            width: 380,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  otpSent
+                      ? 'Enter the 6-digit verification code sent to ${emailCtrl.text.trim()}'
+                      : 'Enter your email address to receive a 6-digit verification OTP.',
+                  style: const TextStyle(fontSize: 13, color: Colors.black87),
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: emailCtrl,
+                  enabled: !otpSent && !busy,
+                  keyboardType: TextInputType.emailAddress,
+                  decoration: const InputDecoration(
+                    labelText: 'Email Address',
+                    prefixIcon: Icon(Icons.email_outlined),
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                if (otpSent) ...[
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: otpCtrl,
+                    enabled: !busy,
+                    keyboardType: TextInputType.number,
+                    maxLength: 6,
+                    decoration: const InputDecoration(
+                      labelText: '6-Digit Verification OTP',
+                      prefixIcon: Icon(Icons.pin_outlined),
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ],
+                if (info != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    info!,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      color: Color(0xFF15803D),
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+                if (dialogError != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    dialogError!,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      color: Colors.red,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: busy ? null : () => Navigator.pop(dialogCtx),
+              child: const Text('Cancel'),
+            ),
+            if (!otpSent)
+              FilledButton(
+                onPressed: busy
+                    ? null
+                    : () async {
+                        final email = emailCtrl.text.trim();
+                        if (!email.contains('@')) {
+                          setDialogState(
+                            () => dialogError = 'Enter a valid email address.',
+                          );
+                          return;
+                        }
+                        setDialogState(() {
+                          busy = true;
+                          dialogError = null;
+                        });
+                        try {
+                          await RestaurantApi.sendEmailOtp(email);
+                          setDialogState(() {
+                            busy = false;
+                            otpSent = true;
+                            info = 'OTP sent! Please check your inbox/spam.';
+                          });
+                        } catch (e) {
+                          setDialogState(() {
+                            busy = false;
+                            dialogError = RestaurantApi.messageFor(e);
+                          });
+                        }
+                      },
+                child: busy
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Text('Send OTP'),
+              )
+            else
+              FilledButton(
+                onPressed: busy
+                    ? null
+                    : () async {
+                        final otp = otpCtrl.text.replaceAll(RegExp(r'\D'), '');
+                        if (otp.length != 6) {
+                          setDialogState(
+                            () => dialogError = 'Enter the 6-digit OTP code.',
+                          );
+                          return;
+                        }
+                        setDialogState(() {
+                          busy = true;
+                          dialogError = null;
+                        });
+                        try {
+                          final role =
+                              await CustomerAuthSession.loginWithEmailOtp(
+                                email: emailCtrl.text.trim(),
+                                otp: otp,
+                              );
+                          if (!mounted) return;
+                          Navigator.pop(dialogCtx);
+                          context.go(
+                            role == 'Super Admin' ? '/super-admin' : '/admin',
+                          );
+                        } catch (e) {
+                          setDialogState(() {
+                            busy = false;
+                            dialogError = RestaurantApi.messageFor(e);
+                          });
+                        }
+                      },
+                child: busy
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Text('Verify & Sign In'),
+              ),
+          ],
+        ),
+      ),
+    );
+    emailCtrl.dispose();
+    otpCtrl.dispose();
+  }
+
   Future<void> _showServerConfigDialog() async {
     final serverInput = TextEditingController(text: ApiClient.baseUrl);
     await showDialog<void>(
@@ -412,6 +596,20 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
               ),
             ),
             label: const Text('Continue with Google'),
+          ),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size.fromHeight(50),
+              side: BorderSide(color: navy.withValues(alpha: 0.25)),
+              foregroundColor: navy,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(13),
+              ),
+            ),
+            onPressed: loading ? null : _showEmailOtpDialog,
+            icon: const Icon(Icons.mark_email_read_outlined, size: 19),
+            label: const Text('Continue with Email OTP'),
           ),
           const SizedBox(height: 14),
           OutlinedButton.icon(
