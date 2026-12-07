@@ -1082,7 +1082,8 @@ class _UiResetScreenState extends State<UiResetScreen> {
       return;
     }
     try {
-      final geo = _restaurant?['geoLocation'] as Map<String, dynamic>?;
+      final restaurant = _venue?['restaurant'] as Map?;
+      final geo = restaurant?['geoLocation'] as Map?;
       double? latitude;
       double? longitude;
       if (geo?['latitude'] is num && geo?['longitude'] is num) {

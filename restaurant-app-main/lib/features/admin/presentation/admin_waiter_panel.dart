@@ -284,7 +284,7 @@ class _AdminWaiterPanelState extends State<AdminWaiterPanel> {
     final total = (o['totalAmount'] as num?)?.toDouble() ?? 0.0;
     return ListTile(
       leading: const CircleAvatar(
-        backgroundColor: HospitalityColors.accentLight,
+        backgroundColor: HospitalityColors.softSaffron,
         child: Icon(Icons.receipt_long_rounded, color: HospitalityColors.ink),
       ),
       title: Text(
