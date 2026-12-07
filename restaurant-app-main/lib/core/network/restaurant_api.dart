@@ -109,6 +109,26 @@ class RestaurantApi {
     return response.data ?? const {};
   }
 
+  static Future<Map<String, dynamic>> loginAdminWithGoogle({
+    String? idToken,
+    String? accessToken,
+    String? email,
+    String? name,
+    String? photoUrl,
+  }) async {
+    final response = await _client.post<Map<String, dynamic>>(
+      '/auth/google/admin',
+      data: {
+        'idToken': idToken,
+        'accessToken': accessToken,
+        'email': email,
+        'name': name,
+        'photoUrl': photoUrl,
+      },
+    );
+    return response.data ?? const {};
+  }
+
   static Future<List<Map<String, dynamic>>> getMenuItems({
     String? branchId,
   }) async {

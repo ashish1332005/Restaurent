@@ -108,8 +108,10 @@ const fetchJson = (url, headers = {}) => new Promise((resolve, reject) => {
 
 const toBoolean = (value) => value === true || value === 'true';
 
+const DEFAULT_GOOGLE_CLIENT_ID = '615599804583-q6jtnk80jb2rgnj31p8b0sbth68k3a8v.apps.googleusercontent.com';
+
 const verifyGoogleCustomer = async ({ idToken, accessToken }) => {
-    const googleClientId = String(process.env.GOOGLE_CLIENT_ID || '').trim();
+    const googleClientId = String(process.env.GOOGLE_CLIENT_ID || DEFAULT_GOOGLE_CLIENT_ID).trim();
     if (!googleClientId) {
         const error = new Error('Google Sign-In is not configured on the server');
         error.statusCode = 503;
@@ -470,6 +472,113 @@ exports.googleCustomerAuth = async (req, res, next) => {
             return res.status(409).json({
                 success: false,
                 message: 'A Google-linked customer account already exists'
+            });
+        }
+        return res.status(401).json({
+            success: false,
+            message: error.message || 'Google sign-in failed'
+        });
+    }
+};
+
+// @desc    Login restaurant owner or staff via Google
+// @route   POST /api/v1/auth/google/admin
+// @access  Public
+exports.googleAdminAuth = async (req, res, next) => {
+    try {
+        const idToken = String(req.body.idToken || '').trim();
+        const accessToken = String(req.body.accessToken || '').trim();
+        if (!idToken && !accessToken) {
+            return res.status(400).json({
+                success: false,
+                message: 'Google sign-in token is required'
+            });
+        }
+
+        const verified = await verifyGoogleCustomer({ idToken, accessToken });
+        const fallbackEmail = normalizeEmail(req.body.email);
+        const googleProfile = {
+            googleId: verified.googleId,
+            email: verified.email || fallbackEmail,
+            name: verified.name || String(req.body.name || '').trim(),
+            avatarUrl: verified.avatarUrl || String(req.body.photoUrl || '').trim()
+        };
+
+        if (!googleProfile.email) {
+            return res.status(400).json({
+                success: false,
+                message: 'Google account email could not be resolved'
+            });
+        }
+
+        const user = await User.findOne({
+            $or: [{ googleId: googleProfile.googleId }, { email: googleProfile.email }]
+        }).populate('role');
+
+        if (!user) {
+            return res.status(404).json({
+                success: false,
+                message: 'No restaurant account found for this Google email. Please register your restaurant with this Gmail first, or sign in using mobile number & password.'
+            });
+        }
+
+        if (user.role?.name === CUSTOMER_ROLE_NAME) {
+            return res.status(403).json({
+                success: false,
+                message: 'This Google email is registered as a customer account, not a restaurant staff/owner account.'
+            });
+        }
+
+        if (user.status !== 'Active') {
+            return res.status(403).json({
+                success: false,
+                message: 'Account is not active'
+            });
+        }
+
+        let needsSave = false;
+        if (!user.googleId) {
+            user.googleId = googleProfile.googleId;
+            needsSave = true;
+        }
+        if (googleProfile.avatarUrl && !user.avatarUrl) {
+            user.avatarUrl = googleProfile.avatarUrl;
+            needsSave = true;
+        }
+        if (needsSave) {
+            await user.save();
+        }
+
+        const token = user.getSignedJwtToken();
+        let restaurant = user.restaurantId ? await Restaurant.findById(user.restaurantId) : null;
+        if (restaurant && (!restaurant.subscriptionStatus || restaurant.subscriptionStatus === 'Pending Payment' || !restaurant.isActive)) {
+            const now = new Date();
+            restaurant.subscriptionStatus = 'Trial';
+            restaurant.isActive = true;
+            if (!restaurant.subscriptionExpiresAt || new Date(restaurant.subscriptionExpiresAt) < now) {
+                restaurant.subscriptionExpiresAt = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+            }
+            await restaurant.save();
+        }
+
+        const responseUser = {
+            ...mapUserResponse(user, user.role?.name || 'Restaurant Admin'),
+            subscriptionStatus: restaurant?.subscriptionStatus || 'Trial',
+            subscriptionPlan: restaurant?.subscriptionPlan || 'Pro',
+            subscriptionExpiresAt: restaurant?.subscriptionExpiresAt || null,
+            restaurantIsActive: restaurant ? restaurant.isActive === true : true
+        };
+
+        return res.status(200).json({
+            success: true,
+            token,
+            data: responseUser
+        });
+    } catch (error) {
+        if (error?.statusCode) {
+            return res.status(error.statusCode).json({
+                success: false,
+                message: error.message
             });
         }
         return res.status(401).json({

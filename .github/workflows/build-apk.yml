@@ -41,7 +41,7 @@ jobs:
         run: |
           set -o pipefail
           flutter analyze --no-fatal-infos 2>&1 | tee ../analyze_log.txt || true
-          flutter build apk --release --android-skip-build-dependency-validation --dart-define=API_BASE_URL=https://restaurent-2-xq6f.onrender.com/api/v1 2>&1 | tee ../build_log.txt
+          flutter build apk --release --android-skip-build-dependency-validation --dart-define=API_BASE_URL=https://restaurent-2-xq6f.onrender.com/api/v1 --dart-define=GOOGLE_SERVER_CLIENT_ID=615599804583-q6jtnk80jb2rgnj31p8b0sbth68k3a8v.apps.googleusercontent.com 2>&1 | tee ../build_log.txt
 
       - name: Capture Failure Log
         if: failure()
@@ -79,6 +79,13 @@ jobs:
             cp restaurant-app-main/build/app/outputs/flutter-apk/app-release.apk ./restaurant-app.apk
           fi
 
+      - name: Extract APK SHA-1 Fingerprint
+        id: apk_sha1
+        run: |
+          SHA1=$(keytool -printcert -jarfile ./restaurant-app.apk 2>/dev/null | grep -i "SHA1:" | awk '{print $2}' | head -n 1 || true)
+          echo "APK SHA-1 Fingerprint: ${SHA1}"
+          echo "sha1=${SHA1}" >> "$GITHUB_OUTPUT"
+
       - name: Upload Release APK Artifact
         uses: actions/upload-artifact@v4
         with:
@@ -97,6 +104,7 @@ jobs:
             
             Sabhi users direct niche diye gaye APK link par tap karke download aur install kar sakte hain:
             - **Direct Download APK:** [`restaurant-app.apk`](https://github.com/ashish1332005/Restaurent/releases/download/v1.0.0/restaurant-app.apk)
+            - **APK SHA-1 Fingerprint (for Google Sign-In Android OAuth Client):** `${{ steps.apk_sha1.outputs.sha1 }}`
             
             #### 🚀 Naye Features & Updates:
             - 💳 **Online Payment Gateway Integrated:** Live Dynamic UPI QR, Google Pay, PhonePe, Paytm, Cards & NetBanking.

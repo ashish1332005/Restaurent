@@ -144,22 +144,21 @@ class CustomerAuthSession {
     );
   }
 
-  static Future<String> loginWithGoogle() async {
-    final serverClientId = const String.fromEnvironment(
+  static const String defaultGoogleWebClientId =
+      '615599804583-q6jtnk80jb2rgnj31p8b0sbth68k3a8v.apps.googleusercontent.com';
+
+  static Future<({GoogleSignInAccount account, GoogleSignInAuthentication auth})>
+      _authenticateWithGoogleAccount() async {
+    final envServerClientId = const String.fromEnvironment(
       'GOOGLE_SERVER_CLIENT_ID',
     ).trim();
-    final clientId = const String.fromEnvironment('GOOGLE_CLIENT_ID').trim();
-
-    if (kIsWeb && clientId.isEmpty) {
-      throw StateError(
-        'Google Sign-In is not configured. Start the app with GOOGLE_CLIENT_ID.',
-      );
-    }
-    if (!kIsWeb && serverClientId.isEmpty) {
-      throw StateError(
-        'Google Sign-In is not configured. Add GOOGLE_SERVER_CLIENT_ID for this app.',
-      );
-    }
+    final envClientId = const String.fromEnvironment('GOOGLE_CLIENT_ID').trim();
+    final serverClientId = envServerClientId.isNotEmpty
+        ? envServerClientId
+        : defaultGoogleWebClientId;
+    final clientId = envClientId.isNotEmpty
+        ? envClientId
+        : (kIsWeb ? defaultGoogleWebClientId : '');
 
     final googleSignIn = GoogleSignIn(
       scopes: const ['email', 'profile'],
@@ -172,7 +171,7 @@ class CustomerAuthSession {
       account = await googleSignIn.signIn();
     } catch (error) {
       throw StateError(
-        'Google Sign-In could not start. Check OAuth client ID, package name, and signing SHA fingerprint. ($error)',
+        'Google Sign-In could not start. Check Android OAuth client ID & SHA-1 fingerprint. ($error)',
       );
     }
     if (account == null) {
@@ -185,20 +184,45 @@ class CustomerAuthSession {
     } catch (error) {
       throw StateError('Google account authentication failed. ($error)');
     }
+    return (account: account, auth: auth);
+  }
+
+  static Future<String> loginWithGoogle() async {
+    final result = await _authenticateWithGoogleAccount();
     final response = await RestaurantApi.loginCustomerWithGoogle(
-      idToken: auth.idToken,
-      accessToken: auth.accessToken,
-      email: account.email,
-      name: account.displayName,
-      photoUrl: account.photoUrl,
+      idToken: result.auth.idToken,
+      accessToken: result.auth.accessToken,
+      email: result.account.email,
+      name: result.account.displayName,
+      photoUrl: result.account.photoUrl,
     );
 
     return _persistAuthenticatedCustomer(
       response,
       fallbackProfile: {
-        'name': account.displayName,
-        'email': account.email,
-        'avatarUrl': account.photoUrl,
+        'name': result.account.displayName,
+        'email': result.account.email,
+        'avatarUrl': result.account.photoUrl,
+      },
+    );
+  }
+
+  static Future<String> loginAdminWithGoogle() async {
+    final result = await _authenticateWithGoogleAccount();
+    final response = await RestaurantApi.loginAdminWithGoogle(
+      idToken: result.auth.idToken,
+      accessToken: result.auth.accessToken,
+      email: result.account.email,
+      name: result.account.displayName,
+      photoUrl: result.account.photoUrl,
+    );
+
+    return _persistAuthenticatedCustomer(
+      response,
+      fallbackProfile: {
+        'name': result.account.displayName,
+        'email': result.account.email,
+        'avatarUrl': result.account.photoUrl,
       },
     );
   }

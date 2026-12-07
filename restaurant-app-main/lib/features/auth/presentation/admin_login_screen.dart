@@ -81,6 +81,44 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
     }
   }
 
+  Future<void> _submitGoogleLogin() async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      loading = true;
+      error = null;
+    });
+    try {
+      final role = await CustomerAuthSession.loginAdminWithGoogle();
+      if (!mounted) return;
+      const allowed = {
+        'Admin',
+        'Restaurant Admin',
+        'Manager',
+        'Super Admin',
+        'Cashier',
+        'Kitchen',
+        'Waiter',
+      };
+      if (!allowed.contains(role)) {
+        setState(() {
+          loading = false;
+          error = 'This Google account cannot access the restaurant workspace.';
+        });
+        return;
+      }
+      context.go(role == 'Super Admin' ? '/super-admin' : '/admin');
+    } catch (exception) {
+      if (mounted) {
+        setState(() {
+          loading = false;
+          error = exception is DioException
+              ? RestaurantApi.messageFor(exception)
+              : exception.toString().replaceFirst('Bad state: ', '');
+        });
+      }
+    }
+  }
+
   Future<void> _showServerConfigDialog() async {
     final serverInput = TextEditingController(text: ApiClient.baseUrl);
     await showDialog<void>(
@@ -364,9 +402,7 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
                 borderRadius: BorderRadius.circular(13),
               ),
             ),
-            onPressed: () => message(
-              'Google sign-in is not enabled for restaurant owner accounts.',
-            ),
+            onPressed: loading ? null : _submitGoogleLogin,
             icon: const Text(
               'G',
               style: TextStyle(
