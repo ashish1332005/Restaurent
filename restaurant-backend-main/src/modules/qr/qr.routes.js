@@ -60,12 +60,9 @@ const emitOrderCreated = (order) => {
 
 router.get('/table/:tableCode', async (req, res, next) => {
   try {
-    let table = await findTableByToken(normalizeTableToken(req.params.tableCode)).lean();
+    const table = await findTableByToken(normalizeTableToken(req.params.tableCode)).lean();
     if (!table) {
-      table = await Table.findOne({ qrTokenActive: { $ne: false } }).lean();
-    }
-    if (!table) {
-      return res.status(404).json({ success: false, message: 'Table QR not found' });
+      return res.status(404).json({ success: false, message: 'Table QR not found or has expired. Please scan a valid table QR.' });
     }
 
     const branch = await Branch.findById(table.branchId).lean();
