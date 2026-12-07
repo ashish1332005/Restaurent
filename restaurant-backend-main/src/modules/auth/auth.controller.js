@@ -111,12 +111,15 @@ const toBoolean = (value) => value === true || value === 'true';
 const DEFAULT_GOOGLE_CLIENT_ID = '615599804583-q6jtnk80jb2rgnj31p8b0sbth68k3a8v.apps.googleusercontent.com';
 
 const verifyGoogleCustomer = async ({ idToken, accessToken }) => {
-    const googleClientId = String(process.env.GOOGLE_CLIENT_ID || DEFAULT_GOOGLE_CLIENT_ID).trim();
-    if (!googleClientId) {
-        const error = new Error('Google Sign-In is not configured on the server');
-        error.statusCode = 503;
-        throw error;
-    }
+    const allowedClientIds = new Set(
+        [
+            DEFAULT_GOOGLE_CLIENT_ID,
+            ...String(process.env.GOOGLE_CLIENT_ID || '')
+                .split(',')
+                .map((v) => v.trim())
+                .filter(Boolean)
+        ]
+    );
     let profile = null;
     let idTokenError = null;
 
@@ -125,7 +128,9 @@ const verifyGoogleCustomer = async ({ idToken, accessToken }) => {
             const payload = await fetchJson(
                 `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`
             );
-            if (payload.aud !== googleClientId) {
+            const audMatches = allowedClientIds.has(String(payload.aud || '').trim());
+            const azpMatches = allowedClientIds.has(String(payload.azp || '').trim());
+            if (!audMatches && !azpMatches) {
                 throw new Error('Google client ID does not match this app');
             }
             profile = {
@@ -581,7 +586,7 @@ exports.googleAdminAuth = async (req, res, next) => {
                 message: error.message
             });
         }
-        return res.status(401).json({
+        return res.status(400).json({
             success: false,
             message: error.message || 'Google sign-in failed'
         });

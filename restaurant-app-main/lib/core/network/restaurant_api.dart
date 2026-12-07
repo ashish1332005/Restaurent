@@ -780,10 +780,14 @@ class RestaurantApi {
     if (error is DioException) {
       final body = error.response?.data;
       if (body is Map && body['message'] != null) {
-        if (error.response?.statusCode == 401) {
+        final msg = body['message'].toString();
+        if (error.response?.statusCode == 401 &&
+            (msg.toLowerCase().contains('not authorized') ||
+                msg.toLowerCase().contains('jwt') ||
+                msg.toLowerCase().contains('token expired'))) {
           return 'Your session has expired. Please sign in again.';
         }
-        return body['message'].toString();
+        return msg;
       }
       if (error.type == DioExceptionType.connectionError ||
           error.type == DioExceptionType.connectionTimeout) {
