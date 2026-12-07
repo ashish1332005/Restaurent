@@ -516,46 +516,101 @@ exports.googleAdminAuth = async (req, res, next) => {
             });
         }
 
-        const user = await User.findOne({
+        let user = await User.findOne({
             $or: [{ googleId: googleProfile.googleId }, { email: googleProfile.email }]
         }).populate('role');
 
+        let restaurant = null;
         if (!user) {
-            return res.status(404).json({
-                success: false,
-                message: 'No restaurant account found for this Google email. Please register your restaurant with this Gmail first, or sign in using mobile number & password.'
-            });
-        }
+            let role = await Role.findOne({ name: 'Restaurant Admin' });
+            if (!role) {
+                role = await Role.create({
+                    name: 'Restaurant Admin',
+                    restaurantId: null,
+                    isSystemRole: true,
+                    permissions: []
+                });
+            }
 
-        if (user.role?.name === CUSTOMER_ROLE_NAME) {
-            return res.status(403).json({
-                success: false,
-                message: 'This Google email is registered as a customer account, not a restaurant staff/owner account.'
-            });
-        }
+            const ownerName = googleProfile.name || googleProfile.email.split('@')[0] || 'Restaurant Owner';
+            const now = new Date();
+            const trialExpiresAt = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
 
-        if (user.status !== 'Active') {
-            return res.status(403).json({
-                success: false,
-                message: 'Account is not active'
+            restaurant = await Restaurant.create({
+                name: `${ownerName}'s Restaurant`,
+                ownerId: null,
+                subscriptionPlan: 'Pro',
+                subscriptionStatus: 'Trial',
+                subscriptionExpiresAt: trialExpiresAt,
+                isActive: true,
+                orderRadiusMeters: 100
             });
-        }
 
-        let needsSave = false;
-        if (!user.googleId) {
-            user.googleId = googleProfile.googleId;
-            needsSave = true;
-        }
-        if (googleProfile.avatarUrl && !user.avatarUrl) {
-            user.avatarUrl = googleProfile.avatarUrl;
-            needsSave = true;
-        }
-        if (needsSave) {
-            await user.save();
+            const branch = await Branch.create({
+                restaurantId: restaurant._id,
+                name: 'Main Branch',
+                location: { address: '' },
+                contact: { email: googleProfile.email }
+            });
+
+            user = await User.create({
+                name: ownerName,
+                email: googleProfile.email,
+                avatarUrl: googleProfile.avatarUrl,
+                googleId: googleProfile.googleId,
+                authProvider: 'google',
+                password: crypto.randomBytes(24).toString('hex'),
+                role: role._id,
+                restaurantId: restaurant._id,
+                branchId: branch._id,
+                status: 'Active'
+            });
+
+            restaurant.ownerId = user._id;
+            await restaurant.save();
+
+            await Subscription.create({
+                restaurantId: restaurant._id,
+                plan: 'Pro',
+                status: 'Trial',
+                amount: 1999,
+                currency: 'INR',
+                startsAt: now,
+                expiresAt: trialExpiresAt
+            });
+
+            user = await User.findById(user._id).populate('role');
+        } else {
+            if (user.role?.name === CUSTOMER_ROLE_NAME) {
+                return res.status(403).json({
+                    success: false,
+                    message: 'This Google email is registered as a customer account, not a restaurant staff/owner account.'
+                });
+            }
+
+            if (user.status !== 'Active') {
+                return res.status(403).json({
+                    success: false,
+                    message: 'Account is not active'
+                });
+            }
+
+            let needsSave = false;
+            if (!user.googleId) {
+                user.googleId = googleProfile.googleId;
+                needsSave = true;
+            }
+            if (googleProfile.avatarUrl && !user.avatarUrl) {
+                user.avatarUrl = googleProfile.avatarUrl;
+                needsSave = true;
+            }
+            if (needsSave) {
+                await user.save();
+            }
+            restaurant = user.restaurantId ? await Restaurant.findById(user.restaurantId) : null;
         }
 
         const token = user.getSignedJwtToken();
-        let restaurant = user.restaurantId ? await Restaurant.findById(user.restaurantId) : null;
         if (restaurant && (!restaurant.subscriptionStatus || restaurant.subscriptionStatus === 'Pending Payment' || !restaurant.isActive)) {
             const now = new Date();
             restaurant.subscriptionStatus = 'Trial';
