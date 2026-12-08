@@ -28,8 +28,22 @@ jobs:
       - name: Install Dependencies & Build Flutter Web Desktop App
         working-directory: restaurant-app-main
         run: |
-          flutter pub get
-          flutter build web --release --base-href="/Restaurent/app/" --dart-define=API_BASE_URL=https://restaurent-2-xq6f.onrender.com/api/v1 --dart-define=GOOGLE_CLIENT_ID=615599804583-q6jtnk80jb2rgnj31p8b0sbth68k3a8v.apps.googleusercontent.com --dart-define=GOOGLE_SERVER_CLIENT_ID=615599804583-q6jtnk80jb2rgnj31p8b0sbth68k3a8v.apps.googleusercontent.com
+          set -o pipefail
+          flutter pub get 2>&1 | tee ../web_build_log.txt
+          flutter build web --release --base-href="/Restaurent/app/" --dart-define=API_BASE_URL=https://restaurent-2-xq6f.onrender.com/api/v1 --dart-define=GOOGLE_CLIENT_ID=615599804583-q6jtnk80jb2rgnj31p8b0sbth68k3a8v.apps.googleusercontent.com --dart-define=GOOGLE_SERVER_CLIENT_ID=615599804583-q6jtnk80jb2rgnj31p8b0sbth68k3a8v.apps.googleusercontent.com 2>&1 | tee -a ../web_build_log.txt
+
+      - name: Capture Web Build Failure Log
+        if: failure()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git checkout -B build-failure-log
+          tail -n 150 web_build_log.txt > web_build_error.txt || true
+          git add web_build_error.txt
+          git commit -m "ci: capture web build error log" || true
+          git push "https://x-access-token:${GITHUB_TOKEN}@github.com/${{ github.repository }}.git" build-failure-log --force || true
 
       - name: Publish Desktop Web App to gh-pages (/app)
         env:
