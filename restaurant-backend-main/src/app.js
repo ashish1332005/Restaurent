@@ -11,13 +11,18 @@ const { errorHandler, notFound } = require('./middlewares/error.middleware');
 const app = express();
 if (process.env.NODE_ENV === 'production') app.set('trust proxy', 1);
 
-const allowedOrigins = (process.env.CORS_ORIGIN || '*')
+const defaultAllowedOrigins = [
+    'https://ashish1332005.github.io',
+    'https://restaurent-2-xq6f.onrender.com'
+];
+const envOrigins = (process.env.CORS_ORIGIN || '*')
     .split(',')
     .map((origin) => origin.trim())
     .filter(Boolean);
+const allowedOrigins = Array.from(new Set([...envOrigins, ...defaultAllowedOrigins]));
 const corsOptions = {
-    origin: allowedOrigins.includes('*') ? '*' : allowedOrigins,
-    credentials: !allowedOrigins.includes('*')
+    origin: envOrigins.includes('*') ? '*' : allowedOrigins,
+    credentials: !envOrigins.includes('*')
 };
 
 // Security Middlewares
