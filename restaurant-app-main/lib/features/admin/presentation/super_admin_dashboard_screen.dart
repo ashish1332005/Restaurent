@@ -102,13 +102,13 @@ class _SuperAdminDashboardScreenState extends State<SuperAdminDashboardScreen> {
             ),
           );
     return Scaffold(
-      backgroundColor: const Color(0xFFF7F2EC),
+      backgroundColor: const Color(0xFFF4F7F6),
       appBar: AppBar(
-        backgroundColor: ink,
+        backgroundColor: const Color(0xFF0E3A2F),
         foregroundColor: Colors.white,
         title: Text(
-          'Atithi SaaS',
-          style: GoogleFonts.playfairDisplay(fontWeight: FontWeight.w700),
+          'Mehmaan OS · Super Admin',
+          style: GoogleFonts.dmSans(fontWeight: FontWeight.w800),
         ),
         actions: [
           IconButton(onPressed: _load, icon: const Icon(Icons.refresh)),

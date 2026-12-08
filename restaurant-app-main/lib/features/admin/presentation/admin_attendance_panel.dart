@@ -65,30 +65,76 @@ class _AdminAttendancePanelState extends State<AdminAttendancePanel> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Wrap(
-          spacing: 12,
-          runSpacing: 10,
-          crossAxisAlignment: WrapCrossAlignment.center,
+        Row(
           children: [
-            Text(
-              'Attendance & shifts',
-              style: GoogleFonts.playfairDisplay(
-                fontSize: 27,
-                fontWeight: FontWeight.w700,
+            Expanded(
+              child: Text(
+                'Staff Attendance',
+                style: GoogleFonts.dmSans(
+                  fontSize: 24,
+                  fontWeight: FontWeight.w800,
+                  color: const Color(0xFF0F172A),
+                  letterSpacing: -0.4,
+                ),
               ),
             ),
-            _badge('Scheduled', shifts.length, const Color(0xFF3B74B9)),
-            _badge('Present', present, const Color(0xFF2F8A61)),
-            _badge('Late', late, const Color(0xFFC84435)),
-            _badge('Completed', done, const Color(0xFF6B55A3)),
             FilledButton.icon(
               onPressed: staff.isEmpty ? null : _schedule,
-              icon: const Icon(Icons.add_alarm),
-              label: const Text('Schedule shift'),
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFF0D7A57),
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              icon: const Icon(Icons.add_alarm_rounded, size: 18),
+              label: const Text('Schedule Shift'),
             ),
           ],
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 16),
+        LayoutBuilder(
+          builder: (_, c) {
+            final cols = c.maxWidth >= 700 ? 4 : 2;
+            const gap = 12.0;
+            final w = (c.maxWidth - gap * (cols - 1)) / cols;
+            return Wrap(
+              spacing: gap,
+              runSpacing: gap,
+              children: [
+                _attStatCard(
+                  width: w,
+                  label: 'Present',
+                  value: '$present',
+                  accent: const Color(0xFF059669),
+                  tint: const Color(0xFFECFDF5),
+                ),
+                _attStatCard(
+                  width: w,
+                  label: 'Scheduled',
+                  value: '${shifts.length}',
+                  accent: const Color(0xFF2563EB),
+                  tint: const Color(0xFFEFF6FF),
+                ),
+                _attStatCard(
+                  width: w,
+                  label: 'Late',
+                  value: '$late',
+                  accent: const Color(0xFFD97706),
+                  tint: const Color(0xFFFFFBEB),
+                ),
+                _attStatCard(
+                  width: w,
+                  label: 'Completed',
+                  value: '$done',
+                  accent: const Color(0xFFDC2626),
+                  tint: const Color(0xFFFEF2F2),
+                ),
+              ],
+            );
+          },
+        ),
+        const SizedBox(height: 16),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
           decoration: _box(),
@@ -136,6 +182,44 @@ class _AdminAttendancePanelState extends State<AdminAttendancePanel> {
       ],
     );
   }
+
+  Widget _attStatCard({
+    required double width,
+    required String label,
+    required String value,
+    required Color accent,
+    required Color tint,
+  }) => Container(
+    width: width,
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+    decoration: BoxDecoration(
+      color: tint,
+      borderRadius: BorderRadius.circular(14),
+      border: Border.all(color: accent.withValues(alpha: 0.18)),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: GoogleFonts.dmSans(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w600,
+            color: accent,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          value,
+          style: GoogleFonts.dmSans(
+            fontSize: 24,
+            fontWeight: FontWeight.w800,
+            color: const Color(0xFF0F172A),
+          ),
+        ),
+      ],
+    ),
+  );
 
   Widget _list() => Container(
     decoration: _box(),

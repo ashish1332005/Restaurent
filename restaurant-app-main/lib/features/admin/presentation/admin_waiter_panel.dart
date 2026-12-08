@@ -80,44 +80,81 @@ class _AdminWaiterPanelState extends State<AdminWaiterPanel> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Wrap(
-          spacing: 12,
-          runSpacing: 10,
-          crossAxisAlignment: WrapCrossAlignment.center,
+        Row(
           children: [
-            Text(
-              'Waiter operations',
-              style: GoogleFonts.playfairDisplay(
-                fontSize: 27,
-                fontWeight: FontWeight.w700,
+            Expanded(
+              child: Text(
+                'Waiter Panel',
+                style: GoogleFonts.dmSans(
+                  fontSize: 24,
+                  fontWeight: FontWeight.w800,
+                  color: const Color(0xFF0F172A),
+                  letterSpacing: -0.4,
+                ),
               ),
             ),
-            _badge(
-              Icons.notifications_active_outlined,
-              'Calls',
-              requests.length,
-              const Color(0xFFC84435),
-            ),
-            _badge(
-              Icons.room_service_outlined,
-              'Ready',
-              ready.length,
-              const Color(0xFF2F8A61),
-            ),
-            _badge(
-              Icons.receipt_long_outlined,
-              'Bills',
-              bills.length,
-              const Color(0xFF6B55A3),
-            ),
-            IconButton(
+            OutlinedButton.icon(
               onPressed: _refresh,
-              tooltip: 'Refresh',
-              icon: const Icon(Icons.refresh),
+              style: OutlinedButton.styleFrom(
+                backgroundColor: Colors.white,
+                foregroundColor: const Color(0xFF0D7A57),
+                side: const BorderSide(color: Color(0xFFD1FAE5)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              icon: const Icon(Icons.refresh_rounded, size: 17),
+              label: const Text('Refresh'),
             ),
           ],
         ),
         const SizedBox(height: 16),
+        LayoutBuilder(
+          builder: (_, c) {
+            final cols = c.maxWidth >= 700 ? 4 : 2;
+            const gap = 12.0;
+            final w = (c.maxWidth - gap * (cols - 1)) / cols;
+            return Wrap(
+              spacing: gap,
+              runSpacing: gap,
+              children: [
+                _pastelStatCard(
+                  width: w,
+                  label: 'Open Requests',
+                  value: '${requests.length}',
+                  icon: Icons.notifications_active_outlined,
+                  accent: const Color(0xFF2563EB),
+                  tint: const Color(0xFFEFF6FF),
+                ),
+                _pastelStatCard(
+                  width: w,
+                  label: 'Ready to Serve',
+                  value: '${ready.length}',
+                  icon: Icons.room_service_outlined,
+                  accent: const Color(0xFF059669),
+                  tint: const Color(0xFFECFDF5),
+                ),
+                _pastelStatCard(
+                  width: w,
+                  label: 'Bill Requested',
+                  value: '${bills.length}',
+                  icon: Icons.receipt_long_outlined,
+                  accent: const Color(0xFFD97706),
+                  tint: const Color(0xFFFFFBEB),
+                ),
+                _pastelStatCard(
+                  width: w,
+                  label: 'To Clean',
+                  value: '${cleaning.length}',
+                  icon: Icons.cleaning_services_outlined,
+                  accent: const Color(0xFFDC2626),
+                  tint: const Color(0xFFFEF2F2),
+                ),
+              ],
+            );
+          },
+        ),
+        const SizedBox(height: 18),
         if (loading)
           const Center(
             child: Padding(
@@ -268,6 +305,62 @@ class _AdminWaiterPanelState extends State<AdminWaiterPanel> {
       ),
     );
   }
+
+  Widget _pastelStatCard({
+    required double width,
+    required String label,
+    required String value,
+    required IconData icon,
+    required Color accent,
+    required Color tint,
+  }) => Container(
+    width: width,
+    padding: const EdgeInsets.all(15),
+    decoration: BoxDecoration(
+      color: tint,
+      borderRadius: BorderRadius.circular(14),
+      border: Border.all(color: accent.withValues(alpha: 0.18)),
+    ),
+    child: Row(
+      children: [
+        Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Icon(icon, color: accent, size: 19),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.dmSans(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: const Color(0xFF475569),
+                ),
+              ),
+              Text(
+                value,
+                style: GoogleFonts.dmSans(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                  color: const Color(0xFF0F172A),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
 
   Widget _readyCard(Map<String, dynamic> o) =>
       _orderTile(o, Icons.restaurant, 'Serve', () => _orderStatus(o, 'Served'));

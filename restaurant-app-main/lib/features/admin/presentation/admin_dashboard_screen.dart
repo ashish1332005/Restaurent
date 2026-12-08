@@ -244,7 +244,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         child: Scaffold(
           key: scaffoldKey,
           backgroundColor: wide
-              ? const Color(0xFFF8FAFC)
+              ? const Color(0xFFF4F7F6)
               : HospitalityColors.canvas,
           drawer: wide ? null : Drawer(child: SafeArea(child: _nav(true))),
           bottomNavigationBar: wide ? null : _mobileNavigation(),
@@ -1011,7 +1011,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                   width: cardW,
                   child: DesktopKpiCard(
                     icon: Icons.currency_rupee_rounded,
-                    accent: const Color(0xFF16A34A),
+                    accent: const Color(0xFF059669),
+                    tint: const Color(0xFFECFDF5),
                     label: "Today's Revenue",
                     value: '₹${sales.toStringAsFixed(0)}',
                     badge: '$paidCount paid',
@@ -1023,6 +1024,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                   child: DesktopKpiCard(
                     icon: Icons.shopping_bag_outlined,
                     accent: const Color(0xFF2563EB),
+                    tint: const Color(0xFFEFF6FF),
                     label: 'Active Orders',
                     value: '$active',
                     badge: '$pending new',
@@ -1033,7 +1035,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                   width: cardW,
                   child: DesktopKpiCard(
                     icon: Icons.table_restaurant_outlined,
-                    accent: const Color(0xFF7C3AED),
+                    accent: const Color(0xFFD97706),
+                    tint: const Color(0xFFFFFBEB),
                     label: 'Occupied Tables',
                     value: '$occupied / $totalTables',
                     badge: '$cleaning cleaning',
@@ -1044,7 +1047,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                   width: cardW,
                   child: DesktopKpiCard(
                     icon: Icons.receipt_long_outlined,
-                    accent: const Color(0xFFD97706),
+                    accent: const Color(0xFFDC2626),
+                    tint: const Color(0xFFFEF2F2),
                     label: 'Avg. Bill Value',
                     value: '₹${avgBill.toStringAsFixed(0)}',
                     badge: '$unpaidCount unpaid',
@@ -1380,7 +1384,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               TextButton(
                 onPressed: onAction,
                 style: TextButton.styleFrom(
-                  foregroundColor: const Color(0xFFD97706),
+                  foregroundColor: const Color(0xFF0D7A57),
                   textStyle: GoogleFonts.dmSans(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w700,

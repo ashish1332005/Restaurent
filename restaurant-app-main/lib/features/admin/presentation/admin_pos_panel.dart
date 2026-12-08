@@ -599,6 +599,14 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
           SizedBox(
             width: double.infinity,
             child: FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFF0D7A57),
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
               onPressed: busy || cart.isEmpty ? null : () => _submit(false),
               icon: const Icon(Icons.soup_kitchen_rounded, size: 18),
               label: busy
@@ -618,13 +626,29 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
             children: [
               Expanded(
                 child: OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: const Color(0xFF0D7A57),
+                    side: const BorderSide(color: Color(0xFF0D7A57)),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
                   onPressed: busy || cart.isEmpty ? null : () => _submit(false),
-                  child: const Text('Send order'),
+                  child: const Text('Send Order (KOT)'),
                 ),
               ),
               const SizedBox(width: 10),
               Expanded(
                 child: FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFF0D7A57),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
                   onPressed: busy || cart.isEmpty ? null : () => _submit(true),
                   child: busy
                       ? const SizedBox(
@@ -635,7 +659,7 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
                             color: HospitalityColors.surface,
                           ),
                         )
-                      : const Text('Pay & send'),
+                      : const Text('Pay & Send'),
                 ),
               ),
             ],

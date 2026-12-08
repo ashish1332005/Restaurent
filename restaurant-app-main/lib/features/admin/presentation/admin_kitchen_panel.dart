@@ -77,26 +77,42 @@ class _AdminKitchenPanelState extends State<AdminKitchenPanel> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Wrap(
-          spacing: 12,
-          runSpacing: 12,
-          crossAxisAlignment: WrapCrossAlignment.center,
+        Row(
           children: [
-            Text(
-              'Kitchen display',
-              style: GoogleFonts.playfairDisplay(
-                fontSize: 27,
-                fontWeight: FontWeight.w700,
+            Expanded(
+              child: Text(
+                'Kitchen Display System (KDS)',
+                style: GoogleFonts.dmSans(
+                  fontSize: 24,
+                  fontWeight: FontWeight.w800,
+                  color: const Color(0xFF0F172A),
+                  letterSpacing: -0.4,
+                ),
               ),
             ),
-            _metric('Waiting', pending, const Color(0xFFE5A12B)),
-            _metric('Cooking', cooking, const Color(0xFFD66A2C)),
-            _metric('Ready', ready, const Color(0xFF2F8A61)),
-            IconButton(
+            OutlinedButton.icon(
               onPressed: _refresh,
-              tooltip: 'Refresh kitchen',
-              icon: const Icon(Icons.refresh),
+              style: OutlinedButton.styleFrom(
+                backgroundColor: Colors.white,
+                foregroundColor: const Color(0xFF0D7A57),
+                side: const BorderSide(color: Color(0xFFD1FAE5)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              icon: const Icon(Icons.refresh_rounded, size: 17),
+              label: const Text('Refresh'),
             ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: [
+            _metric('Pending', pending, const Color(0xFF0D7A57)),
+            _metric('Preparing', cooking, const Color(0xFFD97706)),
+            _metric('Ready', ready, const Color(0xFF2563EB)),
           ],
         ),
         const SizedBox(height: 16),

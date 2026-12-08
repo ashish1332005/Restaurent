@@ -76,63 +76,88 @@ class _AdminStaffPanelState extends State<AdminStaffPanel> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Wrap(
-          spacing: 12,
-          runSpacing: 10,
-          crossAxisAlignment: WrapCrossAlignment.center,
+        Row(
           children: [
-            Text(
-              'Staff management',
-              style: GoogleFonts.playfairDisplay(
-                fontSize: 27,
-                fontWeight: FontWeight.w700,
+            Expanded(
+              child: Text(
+                'Staff Management',
+                style: GoogleFonts.dmSans(
+                  fontSize: 24,
+                  fontWeight: FontWeight.w800,
+                  color: const Color(0xFF0F172A),
+                  letterSpacing: -0.4,
+                ),
               ),
             ),
-            _badge('Total', staff.length, const Color(0xFF3B74B9)),
-            _badge('Active', active, const Color(0xFF2F8A61)),
             FilledButton.icon(
               onPressed: () => _staffDialog(),
-              icon: const Icon(Icons.person_add_alt_1),
-              label: const Text('Add staff'),
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFF0D7A57),
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
+              label: const Text('Add Staff Member'),
             ),
+            const SizedBox(width: 6),
             IconButton(
               onPressed: _load,
               tooltip: 'Refresh',
-              icon: const Icon(Icons.refresh),
+              icon: const Icon(Icons.refresh_rounded),
             ),
           ],
         ),
         const SizedBox(height: 14),
         Wrap(
-          spacing: 12,
-          runSpacing: 10,
-          children: [
-            SizedBox(
-              width: 330,
-              child: TextField(
-                onChanged: (v) => setState(() => query = v),
-                decoration: const InputDecoration(
-                  prefixIcon: Icon(Icons.search),
-                  hintText: 'Search name, phone or email',
-                  border: OutlineInputBorder(),
-                ),
+          spacing: 8,
+          runSpacing: 8,
+          children: ['All', ..._effectiveRoles.map((r) => '${r['name']}')]
+              .map((v) {
+                final selectedRole = roleFilter == v;
+                return ChoiceChip(
+                  label: Text(v),
+                  selected: selectedRole,
+                  selectedColor: const Color(0xFF0D7A57),
+                  backgroundColor: Colors.white,
+                  labelStyle: GoogleFonts.dmSans(
+                    color: selectedRole
+                        ? Colors.white
+                        : const Color(0xFF334155),
+                    fontWeight: FontWeight.w700,
+                    fontSize: 12.5,
+                  ),
+                  side: BorderSide(
+                    color: selectedRole
+                        ? const Color(0xFF0D7A57)
+                        : const Color(0xFFE2E8F0),
+                  ),
+                  onSelected: (_) => setState(() => roleFilter = v),
+                );
+              })
+              .toList(),
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          width: 360,
+          child: TextField(
+            onChanged: (v) => setState(() => query = v),
+            decoration: InputDecoration(
+              filled: true,
+              fillColor: Colors.white,
+              prefixIcon: const Icon(Icons.search_rounded),
+              hintText: 'Search name, phone or email...',
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
               ),
             ),
-            SizedBox(
-              width: 220,
-              child: DropdownButtonFormField<String>(
-                initialValue: roleFilter,
-                decoration: const InputDecoration(
-                  labelText: 'Role',
-                  border: OutlineInputBorder(),
-                ),
-                items: ['All', ..._effectiveRoles.map((r) => '${r['name']}')]
-                    .map((v) => DropdownMenuItem(value: v, child: Text(v)))
-                    .toList(),
-                onChanged: (v) => setState(() => roleFilter = v ?? 'All'),
-              ),
-            ),
-          ],
+          ),
         ),
         const SizedBox(height: 14),
         if (loading)

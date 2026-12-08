@@ -64,42 +64,99 @@ class _AdminInventoryPanelState extends State<AdminInventoryPanel> {
           ),
         )
         .toList();
+    final outOfStock = items
+        .where((i) => ((i['quantity'] as num?)?.toDouble() ?? 0) <= 0)
+        .length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Wrap(
-          spacing: 12,
-          runSpacing: 10,
-          crossAxisAlignment: WrapCrossAlignment.center,
+        Row(
           children: [
-            Text(
-              'Inventory',
-              style: GoogleFonts.playfairDisplay(
-                fontSize: 27,
-                fontWeight: FontWeight.w700,
+            Expanded(
+              child: Text(
+                'Inventory Management',
+                style: GoogleFonts.dmSans(
+                  fontSize: 24,
+                  fontWeight: FontWeight.w800,
+                  color: const Color(0xFF0F172A),
+                  letterSpacing: -0.4,
+                ),
               ),
             ),
-            _badge('Items', items.length, const Color(0xFF3B74B9)),
-            _badge('Low stock', low, const Color(0xFFC84435)),
             FilledButton.icon(
               onPressed: () => _adjust(),
-              icon: const Icon(Icons.add),
-              label: const Text('Add stock item'),
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFF0D7A57),
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              icon: const Icon(Icons.add_rounded, size: 18),
+              label: const Text('Add Item'),
             ),
+            const SizedBox(width: 6),
             IconButton(
               onPressed: _load,
               tooltip: 'Refresh',
-              icon: const Icon(Icons.refresh),
+              icon: const Icon(Icons.refresh_rounded),
             ),
           ],
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 16),
+        LayoutBuilder(
+          builder: (_, c) {
+            final cols = c.maxWidth >= 650 ? 3 : 1;
+            const gap = 12.0;
+            final w = (c.maxWidth - gap * (cols - 1)) / cols;
+            return Wrap(
+              spacing: gap,
+              runSpacing: gap,
+              children: [
+                _invStatCard(
+                  width: w,
+                  label: 'Total Ingredients',
+                  value: '${items.length}',
+                  icon: Icons.inventory_2_outlined,
+                  accent: const Color(0xFF059669),
+                  tint: const Color(0xFFECFDF5),
+                ),
+                _invStatCard(
+                  width: w,
+                  label: 'Low Stock',
+                  value: '$low',
+                  icon: Icons.warning_amber_rounded,
+                  accent: const Color(0xFFDC2626),
+                  tint: const Color(0xFFFEF2F2),
+                ),
+                _invStatCard(
+                  width: w,
+                  label: 'Out of Stock',
+                  value: '$outOfStock',
+                  icon: Icons.error_outline_rounded,
+                  accent: const Color(0xFFD97706),
+                  tint: const Color(0xFFFFFBEB),
+                ),
+              ],
+            );
+          },
+        ),
+        const SizedBox(height: 16),
         TextField(
           onChanged: (v) => setState(() => query = v),
-          decoration: const InputDecoration(
-            prefixIcon: Icon(Icons.search),
-            hintText: 'Search ingredient',
-            border: OutlineInputBorder(),
+          decoration: InputDecoration(
+            filled: true,
+            fillColor: Colors.white,
+            prefixIcon: const Icon(Icons.search_rounded),
+            hintText: 'Search ingredient...',
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+            ),
           ),
         ),
         const SizedBox(height: 14),
@@ -133,6 +190,60 @@ class _AdminInventoryPanelState extends State<AdminInventoryPanel> {
       ],
     );
   }
+
+  Widget _invStatCard({
+    required double width,
+    required String label,
+    required String value,
+    required IconData icon,
+    required Color accent,
+    required Color tint,
+  }) => Container(
+    width: width,
+    padding: const EdgeInsets.all(15),
+    decoration: BoxDecoration(
+      color: tint,
+      borderRadius: BorderRadius.circular(14),
+      border: Border.all(color: accent.withValues(alpha: 0.18)),
+    ),
+    child: Row(
+      children: [
+        Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Icon(icon, color: accent, size: 19),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: GoogleFonts.dmSans(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: const Color(0xFF475569),
+                ),
+              ),
+              Text(
+                value,
+                style: GoogleFonts.dmSans(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                  color: const Color(0xFF0F172A),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
 
   Widget _stock(List<Map<String, dynamic>> records) => _section(
     'Current stock',
