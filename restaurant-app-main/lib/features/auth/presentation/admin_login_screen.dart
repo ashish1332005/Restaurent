@@ -81,6 +81,86 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
     }
   }
 
+  Future<String?> _promptGoogleEmailOtp(String email) async {
+    final otpCtrl = TextEditingController();
+    String? dialogError;
+    final code = await showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+          ),
+          title: const Row(
+            children: [
+              Icon(Icons.verified_user_outlined, color: Color(0xFFC99B4C)),
+              SizedBox(width: 8),
+              Expanded(child: Text('Verify Your Email')),
+            ],
+          ),
+          content: SizedBox(
+            width: 380,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'A 6-digit authentication code has been sent to $email. Enter it below to complete sign-in.',
+                  style: const TextStyle(fontSize: 13, color: Colors.black87),
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: otpCtrl,
+                  autofocus: true,
+                  keyboardType: TextInputType.number,
+                  maxLength: 6,
+                  decoration: const InputDecoration(
+                    labelText: '6-Digit Authentication Code',
+                    prefixIcon: Icon(Icons.pin_outlined),
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                if (dialogError != null) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    dialogError!,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      color: Colors.red,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogCtx),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final clean = otpCtrl.text.replaceAll(RegExp(r'\D'), '');
+                if (clean.length != 6) {
+                  setDialogState(
+                    () => dialogError = 'Please enter the 6-digit code.',
+                  );
+                  return;
+                }
+                Navigator.pop(dialogCtx, clean);
+              },
+              child: const Text('Verify & Login'),
+            ),
+          ],
+        ),
+      ),
+    );
+    otpCtrl.dispose();
+    return code;
+  }
+
   Future<void> _submitGoogleLogin() async {
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
@@ -88,7 +168,9 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
       error = null;
     });
     try {
-      final role = await CustomerAuthSession.loginAdminWithGoogle();
+      final role = await CustomerAuthSession.loginAdminWithGoogle(
+        onOtpRequired: _promptGoogleEmailOtp,
+      );
       if (!mounted) return;
       const allowed = {
         'Admin',

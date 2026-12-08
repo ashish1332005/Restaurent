@@ -111,6 +111,8 @@ class CustomerAuthSession {
     required String email,
     required String password,
     required String address,
+    String? emailOtp,
+    bool requireEmailOtp = false,
   }) async {
     final response = await RestaurantApi.registerRestaurantOwner(
       ownerName: ownerName,
@@ -119,6 +121,8 @@ class CustomerAuthSession {
       email: email,
       password: password,
       address: address,
+      emailOtp: emailOtp,
+      requireEmailOtp: requireEmailOtp,
     );
     final payload = Map<String, dynamic>.from(
       response['data'] as Map? ?? const {},
@@ -207,15 +211,38 @@ class CustomerAuthSession {
     );
   }
 
-  static Future<String> loginAdminWithGoogle() async {
+  static Future<String> loginAdminWithGoogle({
+    Future<String?> Function(String email)? onOtpRequired,
+  }) async {
     final result = await _authenticateWithGoogleAccount();
-    final response = await RestaurantApi.loginAdminWithGoogle(
+    var response = await RestaurantApi.loginAdminWithGoogle(
       idToken: result.auth.idToken,
       accessToken: result.auth.accessToken,
       email: result.account.email,
       name: result.account.displayName,
       photoUrl: result.account.photoUrl,
+      requireEmailOtp: onOtpRequired != null,
     );
+
+    if (response['otpRequired'] == true) {
+      if (onOtpRequired == null) {
+        throw StateError('Email OTP verification is required to continue.');
+      }
+      final email = response['email']?.toString() ?? result.account.email;
+      final otp = await onOtpRequired(email);
+      if (otp == null || otp.trim().isEmpty) {
+        throw StateError('Email OTP verification was cancelled.');
+      }
+      response = await RestaurantApi.loginAdminWithGoogle(
+        idToken: result.auth.idToken,
+        accessToken: result.auth.accessToken,
+        email: result.account.email,
+        name: result.account.displayName,
+        photoUrl: result.account.photoUrl,
+        emailOtp: otp.trim(),
+        requireEmailOtp: true,
+      );
+    }
 
     return _persistAuthenticatedCustomer(
       response,

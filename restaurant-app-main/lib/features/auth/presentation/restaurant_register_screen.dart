@@ -56,9 +56,9 @@ class _RestaurantRegisterScreenState extends State<RestaurantRegisterScreen> {
       return showError('Enter the owner’s full name.');
     if (digits.length != 10)
       return showError('Enter a valid 10-digit mobile number.');
-    if (mail.isNotEmpty &&
+    if (mail.isEmpty ||
         !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(mail))
-      return showError('Enter a valid email address or leave it empty.');
+      return showError('Enter a valid email address for OTP verification.');
     if (address.text.trim().length < 4)
       return showError('Enter the restaurant address.');
     if (city.text.trim().length < 2) return showError('Enter the city.');
@@ -73,6 +73,17 @@ class _RestaurantRegisterScreenState extends State<RestaurantRegisterScreen> {
       error = null;
     });
     try {
+      await RestaurantApi.sendEmailOtp(mail);
+      if (!mounted) return;
+      setState(() => loading = false);
+      final otp = await _promptSignupEmailOtp(mail);
+      if (otp == null || otp.isEmpty) {
+        return;
+      }
+      setState(() {
+        loading = true;
+        error = null;
+      });
       await CustomerAuthSession.registerRestaurantOwner(
         ownerName: owner.text.trim(),
         restaurantName: restaurant.text.trim(),
@@ -80,6 +91,8 @@ class _RestaurantRegisterScreenState extends State<RestaurantRegisterScreen> {
         email: mail,
         password: password.text,
         address: '${address.text.trim()}, ${city.text.trim()}',
+        emailOtp: otp,
+        requireEmailOtp: true,
       );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -101,6 +114,86 @@ class _RestaurantRegisterScreenState extends State<RestaurantRegisterScreen> {
               : msg;
         });
     }
+  }
+
+  Future<String?> _promptSignupEmailOtp(String mail) async {
+    final otpCtrl = TextEditingController();
+    String? dialogError;
+    final code = await showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+          ),
+          title: const Row(
+            children: [
+              Icon(Icons.mark_email_read_outlined, color: Color(0xFFC99B4C)),
+              SizedBox(width: 8),
+              Expanded(child: Text('Verify Your Email')),
+            ],
+          ),
+          content: SizedBox(
+            width: 380,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'We sent a 6-digit verification code to $mail. Enter it below to create your restaurant account.',
+                  style: const TextStyle(fontSize: 13, color: Colors.black87),
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: otpCtrl,
+                  autofocus: true,
+                  keyboardType: TextInputType.number,
+                  maxLength: 6,
+                  decoration: const InputDecoration(
+                    labelText: '6-Digit Verification OTP',
+                    prefixIcon: Icon(Icons.pin_outlined),
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                if (dialogError != null) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    dialogError!,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      color: Colors.red,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogCtx),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final clean = otpCtrl.text.replaceAll(RegExp(r'\D'), '');
+                if (clean.length != 6) {
+                  setDialogState(
+                    () => dialogError = 'Please enter the 6-digit code.',
+                  );
+                  return;
+                }
+                Navigator.pop(dialogCtx, clean);
+              },
+              child: const Text('Verify & Create Account'),
+            ),
+          ],
+        ),
+      ),
+    );
+    otpCtrl.dispose();
+    return code;
   }
 
   Future<void> _showServerConfigDialog() async {

@@ -7,6 +7,7 @@ const Branch = require('../../models/Branch.model');
 const Subscription = require('../../models/Subscription.model');
 const EmailOtp = require('../../models/EmailOtp.model');
 const {
+    isEmailConfigured,
     sendVerificationOtpEmail,
     sendLoginConfirmationEmail
 } = require('../../services/email.service');
@@ -236,6 +237,26 @@ exports.registerRestaurantOwner = async (req, res, next) => {
         if (!/^\d{10}$/.test(phone)) return res.status(400).json({ success: false, message: 'Please provide a valid 10-digit mobile number' });
         if (password.length < 6 || password.length > 72) return res.status(400).json({ success: false, message: 'Password must be between 6 and 72 characters' });
 
+        const emailOtp = String(req.body.emailOtp || '').replace(/\D/g, '').trim();
+        let emailVerified = false;
+        if (email && emailOtp) {
+            const otpHash = crypto.createHash('sha256').update(emailOtp).digest('hex');
+            const otpRecord = await EmailOtp.findOne({ email, otpHash });
+            if (!otpRecord || otpRecord.expiresAt <= new Date()) {
+                return res.status(400).json({
+                    success: false,
+                    message: 'Invalid or expired email verification OTP.'
+                });
+            }
+            await EmailOtp.deleteMany({ email });
+            emailVerified = true;
+        } else if (email && req.body.requireEmailOtp === true) {
+            return res.status(400).json({
+                success: false,
+                message: '6-digit email verification OTP is required.'
+            });
+        }
+
         // Signup must work on a fresh database, without requiring the
         // development seed to have been run first.
         let role = await Role.findOne({ name: 'Restaurant Admin', restaurantId: null });
@@ -275,6 +296,7 @@ exports.registerRestaurantOwner = async (req, res, next) => {
         const user = await User.create({
             name: ownerName,
             email: email || undefined,
+            isEmailVerified: emailVerified,
             phone,
             password,
             role: role._id,
@@ -424,6 +446,38 @@ exports.googleCustomerAuth = async (req, res, next) => {
             });
         }
 
+        // Two-step email OTP authentication for Google sign-in
+        const emailOtp = String(req.body.emailOtp || '').replace(/\D/g, '').trim();
+        if (req.body.requireEmailOtp === true || (isEmailConfigured() && !emailOtp)) {
+            if (!emailOtp) {
+                const otp = String(crypto.randomInt(100000, 1000000));
+                const otpHash = crypto.createHash('sha256').update(otp).digest('hex');
+                const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+                await EmailOtp.deleteMany({ email: googleProfile.email });
+                await EmailOtp.create({ email: googleProfile.email, otpHash, expiresAt });
+                await sendVerificationOtpEmail({
+                    to: googleProfile.email,
+                    name: googleProfile.name || googleProfile.email.split('@')[0],
+                    otp
+                });
+                return res.status(200).json({
+                    success: true,
+                    otpRequired: true,
+                    email: googleProfile.email,
+                    message: `6-digit authentication code sent to ${googleProfile.email}.`
+                });
+            }
+            const otpHash = crypto.createHash('sha256').update(emailOtp).digest('hex');
+            const otpRecord = await EmailOtp.findOne({ email: googleProfile.email, otpHash });
+            if (!otpRecord || otpRecord.expiresAt <= new Date()) {
+                return res.status(400).json({
+                    success: false,
+                    message: 'Invalid or expired authentication code. Please try again.'
+                });
+            }
+            await EmailOtp.deleteMany({ email: googleProfile.email });
+        }
+
         let user = await User.findOne({
             $or: [{ googleId: googleProfile.googleId }, { email: googleProfile.email }]
         }).populate('role');
@@ -519,6 +573,38 @@ exports.googleAdminAuth = async (req, res, next) => {
                 success: false,
                 message: 'Google account email could not be resolved'
             });
+        }
+
+        // Two-step email OTP authentication for Google sign-in
+        const emailOtp = String(req.body.emailOtp || '').replace(/\D/g, '').trim();
+        if (req.body.requireEmailOtp === true || (isEmailConfigured() && !emailOtp)) {
+            if (!emailOtp) {
+                const otp = String(crypto.randomInt(100000, 1000000));
+                const otpHash = crypto.createHash('sha256').update(otp).digest('hex');
+                const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+                await EmailOtp.deleteMany({ email: googleProfile.email });
+                await EmailOtp.create({ email: googleProfile.email, otpHash, expiresAt });
+                await sendVerificationOtpEmail({
+                    to: googleProfile.email,
+                    name: googleProfile.name || googleProfile.email.split('@')[0],
+                    otp
+                });
+                return res.status(200).json({
+                    success: true,
+                    otpRequired: true,
+                    email: googleProfile.email,
+                    message: `6-digit authentication code sent to ${googleProfile.email}.`
+                });
+            }
+            const otpHash = crypto.createHash('sha256').update(emailOtp).digest('hex');
+            const otpRecord = await EmailOtp.findOne({ email: googleProfile.email, otpHash });
+            if (!otpRecord || otpRecord.expiresAt <= new Date()) {
+                return res.status(400).json({
+                    success: false,
+                    message: 'Invalid or expired authentication code. Please try again.'
+                });
+            }
+            await EmailOtp.deleteMany({ email: googleProfile.email });
         }
 
         let user = await User.findOne({

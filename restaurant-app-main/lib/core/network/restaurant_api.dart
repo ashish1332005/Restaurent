@@ -74,6 +74,8 @@ class RestaurantApi {
     required String email,
     required String password,
     required String address,
+    String? emailOtp,
+    bool requireEmailOtp = false,
   }) async {
     final response = await _client.post<Map<String, dynamic>>(
       '/auth/register/restaurant',
@@ -84,6 +86,8 @@ class RestaurantApi {
         if (email.isNotEmpty) 'email': email,
         'password': password,
         'address': address,
+        if (emailOtp != null && emailOtp.isNotEmpty) 'emailOtp': emailOtp,
+        if (requireEmailOtp) 'requireEmailOtp': true,
       },
     );
     return response.data ?? const {};
@@ -115,6 +119,8 @@ class RestaurantApi {
     String? email,
     String? name,
     String? photoUrl,
+    String? emailOtp,
+    bool requireEmailOtp = false,
   }) async {
     final response = await _client.post<Map<String, dynamic>>(
       '/auth/google/admin',
@@ -124,6 +130,8 @@ class RestaurantApi {
         'email': email,
         'name': name,
         'photoUrl': photoUrl,
+        if (emailOtp != null && emailOtp.isNotEmpty) 'emailOtp': emailOtp,
+        if (requireEmailOtp) 'requireEmailOtp': true,
       },
     );
     return response.data ?? const {};
