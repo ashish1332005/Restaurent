@@ -1,0 +1,12 @@
+{
+  "name": "mehmaan-restaurant-os",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "scripts": {
+    "postinstall": "npm --prefix restaurant-backend-main install --no-audit --no-fund",
+    "start": "npm --prefix restaurant-backend-main start"
+  }
+}
