@@ -1,12 +1,18 @@
-// ignore_for_file: deprecated_member_use, avoid_web_libraries_in_flutter
 import 'dart:convert';
-import 'dart:html' as html;
+import 'dart:js_interop';
+import 'dart:typed_data';
+import 'package:web/web.dart' as web;
 
 Future<void> downloadReportCsv(String csv, String fileName) async {
-  final blob = html.Blob([utf8.encode(csv)], 'text/csv;charset=utf-8');
-  final url = html.Url.createObjectUrlFromBlob(blob);
-  html.AnchorElement(href: url)
-    ..setAttribute('download', fileName)
-    ..click();
-  html.Url.revokeObjectUrl(url);
+  final bytes = Uint8List.fromList(utf8.encode(csv));
+  final blob = web.Blob(
+    <JSAny>[bytes.toJS].toJS,
+    web.BlobPropertyBag(type: 'text/csv;charset=utf-8'),
+  );
+  final url = web.URL.createObjectURL(blob);
+  final anchor = web.document.createElement('a') as web.HTMLAnchorElement
+    ..href = url
+    ..setAttribute('download', fileName);
+  anchor.click();
+  web.URL.revokeObjectURL(url);
 }

@@ -1,14 +1,17 @@
-
 import 'dart:async';
-import 'dart:html' as html;
+import 'dart:js_interop';
+import 'package:web/web.dart' as web;
 
-Future<void> printReceiptHtml(String receiptHtml, {String title = 'Receipt'}) async {
-  html.document.getElementById('receipt-print-style')?.remove();
-  html.document.getElementById('receipt-print-root')?.remove();
+Future<void> printReceiptHtml(
+  String receiptHtml, {
+  String title = 'Receipt',
+}) async {
+  web.document.getElementById('receipt-print-style')?.remove();
+  web.document.getElementById('receipt-print-root')?.remove();
 
-  final style = html.StyleElement()
+  final style = web.document.createElement('style') as web.HTMLStyleElement
     ..id = 'receipt-print-style'
-    ..text = '''
+    ..textContent = '''
 @media print {
   @page { size: 80mm auto; margin: 4mm; }
   body * { visibility: hidden !important; }
@@ -37,18 +40,14 @@ Future<void> printReceiptHtml(String receiptHtml, {String title = 'Receipt'}) as
 #receipt-print-root .thanks { margin-top: 12px; text-align: center; font-size: 11px; font-style: italic; }
 ''';
 
-  final root = html.DivElement()
+  final root = web.document.createElement('div') as web.HTMLDivElement
     ..id = 'receipt-print-root'
-    ..setInnerHtml(
-      receiptHtml,
-      treeSanitizer: html.NodeTreeSanitizer.trusted,
-    );
+    ..innerHTML = receiptHtml.toJS;
 
-  html.document.head?.append(style);
-  html.document.body?.append(root);
-  html.window.print();
+  web.document.head?.appendChild(style);
+  web.document.body?.appendChild(root);
+  web.window.print();
   await Future<void>.delayed(const Duration(milliseconds: 800));
   root.remove();
   style.remove();
 }
-
