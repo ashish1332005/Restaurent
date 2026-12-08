@@ -1,12 +1,12 @@
 {
-    "name": "restaurant_automation",
-    "short_name": "restaurant_automation",
+    "name": "Mehmaan Restaurant OS",
+    "short_name": "Mehmaan OS",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
-    "orientation": "portrait-primary",
+    "background_color": "#0E3A2F",
+    "theme_color": "#0E3A2F",
+    "description": "All-in-One Restaurant POS, KDS, Tables, Inventory & QR Automation Desktop App.",
+    "orientation": "any",
     "prefer_related_applications": false,
     "icons": [
         {

@@ -1,0 +1,48 @@
+name: Deploy Desktop Web App (PWA)
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  deploy-web-desktop:
+    name: Build & Deploy Installable Desktop Web App
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Install Dependencies & Build Flutter Web Desktop App
+        working-directory: restaurant-app-main
+        run: |
+          flutter pub get
+          flutter build web --release --base-href="/Restaurent/app/" --dart-define=API_BASE_URL=https://restaurent-2-xq6f.onrender.com/api/v1 --dart-define=GOOGLE_CLIENT_ID=615599804583-q6jtnk80jb2rgnj31p8b0sbth68k3a8v.apps.googleusercontent.com --dart-define=GOOGLE_SERVER_CLIENT_ID=615599804583-q6jtnk80jb2rgnj31p8b0sbth68k3a8v.apps.googleusercontent.com
+
+      - name: Publish Desktop Web App to gh-pages (/app)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git fetch origin gh-pages
+          git worktree add ../gh-pages-dir origin/gh-pages
+          rm -rf ../gh-pages-dir/app
+          mkdir -p ../gh-pages-dir/app
+          cp -r restaurant-app-main/build/web/* ../gh-pages-dir/app/
+          cd ../gh-pages-dir
+          git add app
+          git commit -m "feat(web-desktop): deploy installable Mehmaan Restaurant OS desktop PWA" || exit 0
+          git push "https://x-access-token:${GITHUB_TOKEN}@github.com/${{ github.repository }}.git" HEAD:gh-pages
