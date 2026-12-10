@@ -51,9 +51,9 @@ class DesktopAdminSidebar extends StatelessWidget {
       curve: Curves.easeOutCubic,
       width: collapsed ? 76 : 256,
       decoration: const BoxDecoration(
-        color: Color(0xFF0E3A2F),
+        color: Color(0xFF0F172A),
         border: Border(
-          right: BorderSide(color: Color(0xFF154D3E), width: 1),
+          right: BorderSide(color: Color(0xFF1E293B), width: 1),
         ),
       ),
       child: Column(
@@ -70,14 +70,14 @@ class DesktopAdminSidebar extends StatelessWidget {
                     height: 36,
                     decoration: BoxDecoration(
                       gradient: const LinearGradient(
-                        colors: [Color(0xFF10B981), Color(0xFF059669)],
+                        colors: [Color(0xFFF59E0B), Color(0xFFD97706)],
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
                       ),
                       borderRadius: BorderRadius.circular(10),
                       boxShadow: [
                         BoxShadow(
-                          color: const Color(0xFF10B981).withValues(alpha: 0.30),
+                          color: const Color(0xFFF59E0B).withValues(alpha: 0.28),
                           blurRadius: 10,
                           offset: const Offset(0, 3),
                         ),
@@ -112,7 +112,7 @@ class DesktopAdminSidebar extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: GoogleFonts.dmSans(
-                              color: const Color(0xFFA7F3D0),
+                              color: const Color(0xFF94A3B8),
                               fontSize: 11,
                               fontWeight: FontWeight.w500,
                             ),
@@ -149,7 +149,7 @@ class DesktopAdminSidebar extends StatelessWidget {
                 visualDensity: VisualDensity.compact,
               ),
             ),
-          const Divider(height: 1, color: Color(0xFF154D3E)),
+          const Divider(height: 1, color: Color(0xFF1E293B)),
           // Grouped Nav Links
           Expanded(
             child: ListView(
@@ -163,7 +163,7 @@ class DesktopAdminSidebar extends StatelessWidget {
                         child: Text(
                           section.title,
                           style: GoogleFonts.dmSans(
-                            color: const Color(0xFF6EE7B7),
+                            color: const Color(0xFF64748B),
                             fontSize: 10.5,
                             fontWeight: FontWeight.w700,
                             letterSpacing: 0.9,
@@ -199,7 +199,7 @@ class DesktopAdminSidebar extends StatelessWidget {
             padding: EdgeInsets.all(collapsed ? 10 : 12),
             decoration: const BoxDecoration(
               border: Border(
-                top: BorderSide(color: Color(0xFF154D3E), width: 1),
+                top: BorderSide(color: Color(0xFF1E293B), width: 1),
               ),
             ),
             child: collapsed
@@ -228,11 +228,11 @@ class DesktopAdminSidebar extends StatelessWidget {
                     children: [
                       CircleAvatar(
                         radius: 17,
-                        backgroundColor: const Color(0xFF16654E),
+                        backgroundColor: const Color(0xFF1E293B),
                         child: Text(
                           initial,
                           style: GoogleFonts.dmSans(
-                            color: const Color(0xFFA7F3D0),
+                            color: const Color(0xFFFBBF24),
                             fontWeight: FontWeight.w800,
                             fontSize: 13,
                           ),
@@ -310,15 +310,15 @@ class _SidebarNavItemState extends State<_SidebarNavItem> {
   @override
   Widget build(BuildContext context) {
     final bg = widget.active
-        ? const Color(0xFF16654E)
+        ? const Color(0xFF1E293B)
         : _hovered
-        ? const Color(0xFF134B3C)
+        ? const Color(0xFF162033)
         : Colors.transparent;
     final fg = widget.active
         ? Colors.white
         : _hovered
-        ? const Color(0xFFECFDF5)
-        : const Color(0xFFB7D7CD);
+        ? const Color(0xFFE2E8F0)
+        : const Color(0xFF94A3B8);
 
     final child = MouseRegion(
       cursor: SystemMouseCursors.click,
@@ -338,7 +338,7 @@ class _SidebarNavItemState extends State<_SidebarNavItem> {
             borderRadius: BorderRadius.circular(10),
             border: widget.active
                 ? Border.all(
-                    color: const Color(0xFF34D399).withValues(alpha: 0.45),
+                    color: const Color(0xFFF59E0B).withValues(alpha: 0.40),
                     width: 1,
                   )
                 : null,
@@ -348,7 +348,7 @@ class _SidebarNavItemState extends State<_SidebarNavItem> {
                   child: Icon(
                     widget.icon,
                     size: 20,
-                    color: widget.active ? const Color(0xFF6EE7B7) : fg,
+                    color: widget.active ? const Color(0xFFFBBF24) : fg,
                   ),
                 )
               : Row(
@@ -356,7 +356,7 @@ class _SidebarNavItemState extends State<_SidebarNavItem> {
                     Icon(
                       widget.icon,
                       size: 18,
-                      color: widget.active ? const Color(0xFF6EE7B7) : fg,
+                      color: widget.active ? const Color(0xFFFBBF24) : fg,
                     ),
                     const SizedBox(width: 11),
                     Expanded(
@@ -378,7 +378,7 @@ class _SidebarNavItemState extends State<_SidebarNavItem> {
                         width: 6,
                         height: 6,
                         decoration: const BoxDecoration(
-                          color: Color(0xFF34D399),
+                          color: Color(0xFFF59E0B),
                           shape: BoxShape.circle,
                         ),
                       ),
@@ -624,7 +624,7 @@ class DesktopCommandTopBar extends StatelessWidget {
             FilledButton.icon(
               onPressed: onTakeOrder,
               style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFF0D7A57),
+                backgroundColor: const Color(0xFF0F172A),
                 foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 14,
@@ -711,16 +711,17 @@ class _DesktopKpiCardState extends State<DesktopKpiCard> {
           duration: const Duration(milliseconds: 160),
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
-            color: bgColor,
-            borderRadius: BorderRadius.circular(16),
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(14),
             border: Border.all(
               color: _hovered
-                  ? widget.accent.withValues(alpha: 0.50)
-                  : widget.accent.withValues(alpha: 0.16),
+                  ? widget.accent.withValues(alpha: 0.45)
+                  : const Color(0xFFE2E8F0),
             ),
             boxShadow: [
               BoxShadow(
-                color: widget.accent.withValues(alpha: _hovered ? 0.10 : 0.03),
+                color: const Color(0xFF0F172A)
+                    .withValues(alpha: _hovered ? 0.06 : 0.025),
                 blurRadius: _hovered ? 16 : 8,
                 offset: const Offset(0, 4),
               ),

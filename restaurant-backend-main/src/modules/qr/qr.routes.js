@@ -145,17 +145,28 @@ router.post('/table/:tableCode/order', async (req, res, next) => {
     }
     const latitude = Number(req.body.latitude);
     const longitude = Number(req.body.longitude);
-    const hasRestaurantLocation = Number.isFinite(restaurant.geoLocation?.latitude) && Number.isFinite(restaurant.geoLocation?.longitude);
+    const rLat = restaurant.geoLocation?.latitude;
+    const rLng = restaurant.geoLocation?.longitude;
+    const hasRestaurantLocation =
+      Number.isFinite(rLat) &&
+      Number.isFinite(rLng) &&
+      !(Number(rLat) === 0 && Number(rLng) === 0);
     if (hasRestaurantLocation && (!Number.isFinite(latitude) || !Number.isFinite(longitude))) {
       return res.status(400).json({ success: false, message: 'Location is required to place an order' });
     }
     if (hasRestaurantLocation) {
       const radians = (degrees) => degrees * Math.PI / 180;
-      const deltaLat = radians(latitude - restaurant.geoLocation.latitude);
-      const deltaLng = radians(longitude - restaurant.geoLocation.longitude);
-      const a = Math.sin(deltaLat / 2) ** 2 + Math.cos(radians(restaurant.geoLocation.latitude)) * Math.cos(radians(latitude)) * Math.sin(deltaLng / 2) ** 2;
+      const deltaLat = radians(latitude - rLat);
+      const deltaLng = radians(longitude - rLng);
+      const a = Math.sin(deltaLat / 2) ** 2 + Math.cos(radians(rLat)) * Math.cos(radians(latitude)) * Math.sin(deltaLng / 2) ** 2;
       const distance = 2 * 6371000 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-      if (distance > restaurant.orderRadiusMeters) return res.status(403).json({ success: false, message: 'You must be at the restaurant to place this order' });
+      const allowedRadius = Number(restaurant.orderRadiusMeters) || 100;
+      if (distance > allowedRadius) {
+        return res.status(403).json({
+          success: false,
+          message: `You must be at the restaurant to place this order (${Math.round(distance)}m away, allowed: ${allowedRadius}m).`
+        });
+      }
     }
 
     const requestedItems = Array.isArray(req.body.items) ? req.body.items : [];
@@ -192,8 +203,17 @@ router.post('/table/:tableCode/order', async (req, res, next) => {
     if (tableSession && tableSession.customerPhone !== customerPhone) return res.status(409).json({ success: false, message: 'This table already has an active primary customer. Please contact them or a waiter.' });
 
     const suppliedSessionToken = String(req.get('x-table-session-token') || '').trim();
-    if (tableSession && (!suppliedSessionToken || hashSessionToken(suppliedSessionToken) !== tableSession.tokenHash)) return res.status(401).json({ success: false, message: 'Primary customer session token is required for an additional order.' });
-    let tableSessionToken = null;
+    let tableSessionToken = suppliedSessionToken || null;
+    if (tableSession) {
+      if (!suppliedSessionToken || hashSessionToken(suppliedSessionToken) !== tableSession.tokenHash) {
+        // Same customerPhone returning on the same table (e.g., reopened QR link):
+        // rotate and re-issue a fresh session token so ordering never gets blocked.
+        tableSessionToken = createSessionToken();
+        tableSession.tokenHash = hashSessionToken(tableSessionToken);
+        tableSession.expiresAt = new Date(now.getTime() + 4 * 60 * 60 * 1000);
+        await tableSession.save();
+      }
+    }
     if (!tableSession) {
       if (table.status === 'Cleaning') return res.status(409).json({ success: false, message: 'This table is currently being cleaned. Please wait.' });
       tableSessionToken = createSessionToken();
@@ -276,7 +296,7 @@ router.post('/table/:tableCode/order', async (req, res, next) => {
       loyaltyDiscount,
       redeemedPoints,
       total,
-      kitchenNotes: req.body.kitchenNotes || '',
+      kitchenNotes: req.body.kitchenNotes || req.body.notes || '',
       status: 'Pending',
       paymentStatus: 'Unpaid'
     });
@@ -520,7 +540,12 @@ router.post('/table/:tableCode/request', async (req, res, next) => {
     const restaurant = branch ? await Restaurant.findById(branch.restaurantId).lean() : null;
     const latitude = Number(req.body.latitude);
     const longitude = Number(req.body.longitude);
-    const hasRestaurantLocation = Number.isFinite(restaurant?.geoLocation?.latitude) && Number.isFinite(restaurant?.geoLocation?.longitude);
+    const rLat = restaurant?.geoLocation?.latitude;
+    const rLng = restaurant?.geoLocation?.longitude;
+    const hasRestaurantLocation =
+      Number.isFinite(rLat) &&
+      Number.isFinite(rLng) &&
+      !(Number(rLat) === 0 && Number(rLng) === 0);
     if (hasRestaurantLocation && (!Number.isFinite(latitude) || !Number.isFinite(longitude))) {
       return res.status(400).json({ success: false, message: 'Location is required to request service.' });
     }

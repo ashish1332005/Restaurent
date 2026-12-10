@@ -600,7 +600,7 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
             width: double.infinity,
             child: FilledButton.icon(
               style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFF0D7A57),
+                backgroundColor: const Color(0xFF0F172A),
                 foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(vertical: 14),
                 shape: RoundedRectangleBorder(
@@ -627,7 +627,7 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
               Expanded(
                 child: OutlinedButton(
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: const Color(0xFF0D7A57),
+                    foregroundColor: const Color(0xFF0F172A),
                     side: const BorderSide(color: Color(0xFF0D7A57)),
                     padding: const EdgeInsets.symmetric(vertical: 14),
                     shape: RoundedRectangleBorder(
@@ -642,7 +642,7 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
               Expanded(
                 child: FilledButton(
                   style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFF0D7A57),
+                    backgroundColor: const Color(0xFF0F172A),
                     foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(vertical: 14),
                     shape: RoundedRectangleBorder(

@@ -81,7 +81,7 @@ class _AdminAttendancePanelState extends State<AdminAttendancePanel> {
             FilledButton.icon(
               onPressed: staff.isEmpty ? null : _schedule,
               style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFF0D7A57),
+                backgroundColor: const Color(0xFF0F172A),
                 foregroundColor: Colors.white,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(10),

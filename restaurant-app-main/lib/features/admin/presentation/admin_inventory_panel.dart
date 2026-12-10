@@ -86,7 +86,7 @@ class _AdminInventoryPanelState extends State<AdminInventoryPanel> {
             FilledButton.icon(
               onPressed: () => _adjust(),
               style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFF0D7A57),
+                backgroundColor: const Color(0xFF0F172A),
                 foregroundColor: Colors.white,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(10),

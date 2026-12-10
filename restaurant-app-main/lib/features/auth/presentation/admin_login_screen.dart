@@ -462,22 +462,26 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
         final desktop = box.maxWidth >= 820;
         return Row(
           children: [
-            if (desktop) const Expanded(child: _RoyalArtwork()),
+            if (desktop) const Expanded(flex: 5, child: _RoyalArtwork()),
             Expanded(
+              flex: desktop ? 6 : 1,
               child: ColoredBox(
-                color: desktop ? const Color(0xFFF4EFE9) : navy,
+                color: desktop ? const Color(0xFFF8FAFC) : navy,
                 child: SafeArea(
-                  child: SingleChildScrollView(
-                    keyboardDismissBehavior:
-                        ScrollViewKeyboardDismissBehavior.onDrag,
-                    child: Center(
+                  child: Center(
+                    child: SingleChildScrollView(
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
                       child: ConstrainedBox(
                         constraints: BoxConstraints(
-                          maxWidth: desktop ? 520 : box.maxWidth,
+                          maxWidth: desktop ? 460 : box.maxWidth,
                         ),
                         child: desktop
                             ? Padding(
-                                padding: const EdgeInsets.all(36),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 24,
+                                  vertical: 32,
+                                ),
                                 child: _formCard(false),
                               )
                             : Container(
@@ -514,44 +518,52 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
     width: double.infinity,
     padding: EdgeInsets.fromLTRB(
       mobile ? 12 : 34,
-      mobile ? 12 : 28,
+      mobile ? 12 : 32,
       mobile ? 12 : 34,
-      mobile ? 12 : 24,
+      mobile ? 12 : 28,
     ),
     decoration: BoxDecoration(
-      color: mobile ? Colors.transparent : cream,
-      borderRadius: BorderRadius.only(
-        topLeft: const Radius.circular(38),
-        topRight: const Radius.circular(38),
-        bottomLeft: Radius.circular(mobile ? 0 : 38),
-        bottomRight: Radius.circular(mobile ? 0 : 38),
-      ),
+      color: mobile ? Colors.transparent : Colors.white,
+      borderRadius: BorderRadius.circular(mobile ? 0 : 20),
+      border: mobile ? null : Border.all(color: const Color(0xFFE2E8F0)),
       boxShadow: mobile
           ? const []
-          : const [BoxShadow(color: Color(0x30000000), blurRadius: 24)],
+          : [
+              BoxShadow(
+                color: const Color(0xFF0F172A).withValues(alpha: 0.06),
+                blurRadius: 28,
+                offset: const Offset(0, 10),
+              ),
+            ],
     ),
     child: AutofillGroup(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const _LoginBrand(),
-          const SizedBox(height: 14),
+          if (mobile) ...[
+            const _LoginBrand(),
+            const SizedBox(height: 14),
+          ],
           Text(
-            'Welcome Back',
-            textAlign: TextAlign.center,
-            style: GoogleFonts.playfairDisplay(
-              color: navy,
-              fontSize: mobile ? 32 : 38,
-              fontWeight: FontWeight.w700,
+            'Welcome back',
+            textAlign: mobile ? TextAlign.center : TextAlign.left,
+            style: GoogleFonts.dmSans(
+              color: const Color(0xFF0F172A),
+              fontSize: mobile ? 30 : 26,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.5,
             ),
           ),
           const SizedBox(height: 5),
-          const Text(
-            'Login to manage your restaurant',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: Color(0xFF6D6B6B), fontSize: 15),
+          Text(
+            'Sign in to manage orders, tables, kitchen & billing',
+            textAlign: mobile ? TextAlign.center : TextAlign.left,
+            style: GoogleFonts.dmSans(
+              color: const Color(0xFF64748B),
+              fontSize: 13.5,
+            ),
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 22),
           TextField(
             controller: phone,
             autofocus: !mobile,
@@ -771,71 +783,162 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
 class _RoyalArtwork extends StatelessWidget {
   const _RoyalArtwork();
   @override
-  Widget build(BuildContext context) => Stack(
-    fit: StackFit.expand,
-    children: [
-      Image.asset(
-        'assets/images/owner_login_royal.png',
-        fit: BoxFit.cover,
-        alignment: Alignment.bottomCenter,
+  Widget build(BuildContext context) => Container(
+    decoration: const BoxDecoration(
+      gradient: LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [Color(0xFF0F172A), Color(0xFF1E293B), Color(0xFF0B1220)],
       ),
-      const DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0x33000000), Colors.transparent, Color(0x22000000)],
+    ),
+    padding: const EdgeInsets.symmetric(horizontal: 52, vertical: 48),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [Color(0xFFF59E0B), Color(0xFFD97706)],
+                ),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Icon(
+                Icons.restaurant_rounded,
+                color: Colors.white,
+                size: 22,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Mehmaan OS',
+                  style: GoogleFonts.dmSans(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.3,
+                  ),
+                ),
+                Text(
+                  'Restaurant Management Suite',
+                  style: GoogleFonts.dmSans(
+                    color: const Color(0xFF94A3B8),
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+        const Spacer(),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          decoration: BoxDecoration(
+            color: const Color(0xFFF59E0B).withValues(alpha: 0.14),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: const Color(0xFFF59E0B).withValues(alpha: 0.35),
+            ),
+          ),
+          child: Text(
+            'ALL-IN-ONE CLOUD POS & QR AUTOMATION',
+            style: GoogleFonts.dmSans(
+              color: const Color(0xFFFBBF24),
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.9,
+            ),
           ),
         ),
-      ),
-      SafeArea(
-        child: Align(
-          alignment: const Alignment(0, -0.57),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 66,
-                height: 66,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: _AdminLoginScreenState.gold,
-                    width: 1.5,
-                  ),
-                  color: const Color(0x9907192D),
-                ),
-                child: const Icon(
-                  Icons.restaurant_rounded,
-                  color: Color(0xFFF3C96F),
-                  size: 34,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                'MEHMAAN',
-                style: GoogleFonts.playfairDisplay(
-                  color: const Color(0xFFF3C96F),
-                  fontSize: 31,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 4,
-                ),
-              ),
-              const Text(
-                'R E S T A U R A N T',
-                style: TextStyle(
-                  color: Color(0xFFF3C96F),
-                  letterSpacing: 3,
-                  fontSize: 11,
-                ),
-              ),
-              const SizedBox(height: 9),
-              const Text(
-                'Atithi Devo Bhava',
-                style: TextStyle(color: Color(0xFFF3C96F), fontSize: 13),
-              ),
-            ],
+        const SizedBox(height: 20),
+        Text(
+          'Run your restaurant\nwith speed & clarity.',
+          style: GoogleFonts.dmSans(
+            color: Colors.white,
+            fontSize: 40,
+            height: 1.15,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -1.0,
           ),
+        ),
+        const SizedBox(height: 16),
+        Text(
+          'Take table orders, sync live Kitchen KOTs, manage QR dine-in menus with GPS protection, and track daily revenue from one clean workspace.',
+          style: GoogleFonts.dmSans(
+            color: const Color(0xFFCBD5E1),
+            fontSize: 15,
+            height: 1.55,
+          ),
+        ),
+        const SizedBox(height: 30),
+        _authFeatureTile(
+          Icons.qr_code_2_rounded,
+          'Smart Table QR Ordering',
+          'Instant mobile menu with geofence anti-spam protection',
+        ),
+        const SizedBox(height: 14),
+        _authFeatureTile(
+          Icons.point_of_sale_rounded,
+          'Fast POS & Kitchen Display',
+          'Real-time KOT dispatch, waiter calls & GST billing',
+        ),
+        const SizedBox(height: 14),
+        _authFeatureTile(
+          Icons.insights_rounded,
+          'Live Revenue & Floor Control',
+          'Track occupied tables, staff roles & top-selling dishes',
+        ),
+        const Spacer(),
+        Text(
+          '© Mehmaan Restaurant OS · Secure Cloud Workspace',
+          style: GoogleFonts.dmSans(
+            color: const Color(0xFF64748B),
+            fontSize: 12,
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _authFeatureTile(IconData icon, String title, String desc) => Row(
+    children: [
+      Container(
+        width: 38,
+        height: 38,
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+        ),
+        child: Icon(icon, color: const Color(0xFFFBBF24), size: 19),
+      ),
+      const SizedBox(width: 14),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              style: GoogleFonts.dmSans(
+                color: Colors.white,
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            Text(
+              desc,
+              style: GoogleFonts.dmSans(
+                color: const Color(0xFF94A3B8),
+                fontSize: 12.5,
+              ),
+            ),
+          ],
         ),
       ),
     ],

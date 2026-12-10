@@ -92,7 +92,7 @@ class _AdminStaffPanelState extends State<AdminStaffPanel> {
             FilledButton.icon(
               onPressed: () => _staffDialog(),
               style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFF0D7A57),
+                backgroundColor: const Color(0xFF0F172A),
                 foregroundColor: Colors.white,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(10),
@@ -119,7 +119,7 @@ class _AdminStaffPanelState extends State<AdminStaffPanel> {
                 return ChoiceChip(
                   label: Text(v),
                   selected: selectedRole,
-                  selectedColor: const Color(0xFF0D7A57),
+                  selectedColor: const Color(0xFF0F172A),
                   backgroundColor: Colors.white,
                   labelStyle: GoogleFonts.dmSans(
                     color: selectedRole
@@ -130,7 +130,7 @@ class _AdminStaffPanelState extends State<AdminStaffPanel> {
                   ),
                   side: BorderSide(
                     color: selectedRole
-                        ? const Color(0xFF0D7A57)
+                        ? const Color(0xFF0F172A)
                         : const Color(0xFFE2E8F0),
                   ),
                   onSelected: (_) => setState(() => roleFilter = v),

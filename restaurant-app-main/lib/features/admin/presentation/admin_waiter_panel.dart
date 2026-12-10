@@ -97,8 +97,8 @@ class _AdminWaiterPanelState extends State<AdminWaiterPanel> {
               onPressed: _refresh,
               style: OutlinedButton.styleFrom(
                 backgroundColor: Colors.white,
-                foregroundColor: const Color(0xFF0D7A57),
-                side: const BorderSide(color: Color(0xFFD1FAE5)),
+                foregroundColor: const Color(0xFF0F172A),
+                side: const BorderSide(color: Color(0xFFE2E8F0)),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(10),
                 ),

@@ -102,9 +102,9 @@ class _SuperAdminDashboardScreenState extends State<SuperAdminDashboardScreen> {
             ),
           );
     return Scaffold(
-      backgroundColor: const Color(0xFFF4F7F6),
+      backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0E3A2F),
+        backgroundColor: const Color(0xFF0F172A),
         foregroundColor: Colors.white,
         title: Text(
           'Mehmaan OS · Super Admin',
