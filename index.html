@@ -1515,13 +1515,24 @@
       return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
     }
 
+    function hasValidRestoGeo(geo) {
+      return (
+        geo &&
+        typeof geo.latitude === 'number' &&
+        typeof geo.longitude === 'number' &&
+        Number.isFinite(geo.latitude) &&
+        Number.isFinite(geo.longitude) &&
+        !(geo.latitude === 0 && geo.longitude === 0)
+      );
+    }
+
     async function evaluateGeofence() {
       const restoGeo = restaurantData?.restaurant?.geoLocation;
       const allowedRadius = restaurantData?.restaurant?.orderRadiusMeters || 100;
       const banner = document.getElementById('geofenceBanner');
       if (!banner) return;
 
-      if (!restoGeo || typeof restoGeo.latitude !== 'number' || typeof restoGeo.longitude !== 'number') {
+      if (!hasValidRestoGeo(restoGeo)) {
         geofenceStatus = 'disabled';
         banner.style.display = 'none';
         return;
@@ -1561,9 +1572,9 @@
     }
 
     async function placeOrder() {
-      const name = document.getElementById('custName').value.trim();
-      const phone = document.getElementById('custPhone').value.trim();
-      const notes = document.getElementById('kitchenNotes').value.trim();
+      const name = (document.getElementById('custName')?.value || document.getElementById('topName')?.value || '').trim();
+      const phone = (document.getElementById('custPhone')?.value || document.getElementById('topPhone')?.value || '').replace(/\D/g, '').trim();
+      const notes = (document.getElementById('kitchenNotes')?.value || '').trim();
 
       if (!name || name.length < 2) {
         alert('Please enter your name.');
@@ -1588,7 +1599,7 @@
       const restoGeo = restaurantData?.restaurant?.geoLocation;
       const allowedRadius = restaurantData?.restaurant?.orderRadiusMeters || 100;
       let coords = userLocation;
-      if (restoGeo && typeof restoGeo.latitude === 'number' && typeof restoGeo.longitude === 'number') {
+      if (hasValidRestoGeo(restoGeo)) {
         if (!coords) coords = await getCustomerPosition();
         if (!coords) {
           alert('📍 Location permission is required by this restaurant to confirm you are at the table before ordering.');
@@ -1695,7 +1706,7 @@
       const restoGeo = restaurantData?.restaurant?.geoLocation;
       const allowedRadius = restaurantData?.restaurant?.orderRadiusMeters || 100;
       let coords = userLocation;
-      if (restoGeo && typeof restoGeo.latitude === 'number' && typeof restoGeo.longitude === 'number') {
+      if (hasValidRestoGeo(restoGeo)) {
         if (!coords) coords = await getCustomerPosition();
         if (!coords) {
           alert('📍 Location permission is required to call restaurant staff from your table.');
