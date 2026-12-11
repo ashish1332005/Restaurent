@@ -23,6 +23,9 @@ class _AdminSettingsPanelState extends State<AdminSettingsPanel> {
   PlatformFile? logoFile;
   Uint8List? logoBytes;
   String logoUrl = '';
+  PlatformFile? upiQrFile;
+  Uint8List? upiQrBytes;
+  String upiQrImageUrl = '';
   late final String role;
   final name = TextEditingController(),
       header = TextEditingController(),
@@ -42,7 +45,9 @@ class _AdminSettingsPanelState extends State<AdminSettingsPanel> {
       country = TextEditingController(),
       phone = TextEditingController(),
       email = TextEditingController(),
-      timezone = TextEditingController();
+      timezone = TextEditingController(),
+      upiId = TextEditingController(),
+      upiPayeeName = TextEditingController();
   bool get canEditRestaurant =>
       ['Admin', 'Restaurant Admin', 'Super Admin'].contains(role);
   @override
@@ -80,6 +85,8 @@ class _AdminSettingsPanelState extends State<AdminSettingsPanel> {
       phone,
       email,
       timezone,
+      upiId,
+      upiPayeeName,
     ]) {
       c.dispose();
     }
@@ -152,6 +159,11 @@ class _AdminSettingsPanelState extends State<AdminSettingsPanel> {
     phone.text = '${contact['phone'] ?? ''}';
     email.text = '${contact['email'] ?? ''}';
     timezone.text = '${branch['timezone'] ?? 'Asia/Kolkata'}';
+    upiId.text = '${branch['upiId'] ?? ''}';
+    upiPayeeName.text = '${branch['upiPayeeName'] ?? ''}';
+    upiQrImageUrl = '${branch['upiQrImageUrl'] ?? ''}';
+    upiQrFile = null;
+    upiQrBytes = null;
   }
 
   @override
@@ -204,6 +216,7 @@ class _AdminSettingsPanelState extends State<AdminSettingsPanel> {
               final wide = box.maxWidth >= 900;
               final restaurantCard = _restaurantCard();
               final branchCard = _branchCard();
+              final paymentCard = _paymentCard();
               return Column(
                 children: [
                   wide
@@ -222,6 +235,8 @@ class _AdminSettingsPanelState extends State<AdminSettingsPanel> {
                             branchCard,
                           ],
                         ),
+                  const SizedBox(height: 14),
+                  paymentCard,
                   const SizedBox(height: 16),
                   Align(
                     alignment: Alignment.centerRight,
@@ -247,6 +262,140 @@ class _AdminSettingsPanelState extends State<AdminSettingsPanel> {
       ],
     ),
   );
+  Future<void> _pickUpiQr() async {
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.image,
+        withData: true,
+      );
+      if (result == null || result.files.isEmpty) return;
+      final file = result.files.first;
+      if (file.bytes == null) {
+        _message('Could not read QR image file.');
+        return;
+      }
+      setState(() {
+        upiQrFile = file;
+        upiQrBytes = file.bytes;
+      });
+    } catch (e) {
+      _message('Error selecting QR image: $e');
+    }
+  }
+
+  Widget _paymentCard() => _card('PhonePe / UPI Direct Payment (0% Fee)', [
+    Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: const Text(
+        'Add your PhonePe / GPay / Paytm UPI ID and/or upload your PhonePe QR code photo. Customers will see it on their digital bill and pay directly to your bank account with 0% commission.',
+        style: TextStyle(fontSize: 12.5, color: Color(0xFF475569), height: 1.4),
+      ),
+    ),
+    const SizedBox(height: 14),
+    TextFormField(
+      controller: upiId,
+      decoration: const InputDecoration(
+        labelText: 'Merchant UPI ID (PhonePe / GPay / Paytm)',
+        hintText: 'e.g. myrestaurant@ybl or 9876543210@ibl',
+        prefixIcon: Icon(Icons.account_balance_wallet_outlined),
+      ),
+    ),
+    const SizedBox(height: 10),
+    TextFormField(
+      controller: upiPayeeName,
+      decoration: const InputDecoration(
+        labelText: 'Account / Merchant Name (Shown in UPI App)',
+        hintText: 'e.g. Royal Bites Restaurant',
+        prefixIcon: Icon(Icons.storefront_outlined),
+      ),
+    ),
+    const SizedBox(height: 14),
+    Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Container(
+          width: 96,
+          height: 96,
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: const Color(0xFFF8FAFC),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
+          ),
+          child: upiQrBytes != null
+              ? Image.memory(upiQrBytes!, fit: BoxFit.cover)
+              : upiQrImageUrl.isNotEmpty
+              ? Image.network(
+                  RestaurantApi.mediaUrl(upiQrImageUrl),
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => const Icon(
+                    Icons.qr_code_2_rounded,
+                    size: 40,
+                    color: Color(0xFF94A3B8),
+                  ),
+                )
+              : const Icon(
+                  Icons.qr_code_2_rounded,
+                  size: 40,
+                  color: Color(0xFF94A3B8),
+                ),
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'PhonePe / UPI Standee QR Image (Optional)',
+                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'Upload your PhonePe/Paytm QR screenshot or photo so customers can scan & pay directly.',
+                style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFF0F172A),
+                      foregroundColor: Colors.white,
+                    ),
+                    onPressed: _pickUpiQr,
+                    icon: const Icon(Icons.upload_file_rounded, size: 17),
+                    label: Text(
+                      upiQrBytes != null || upiQrImageUrl.isNotEmpty
+                          ? 'Change PhonePe QR'
+                          : 'Upload PhonePe QR',
+                    ),
+                  ),
+                  if (upiQrBytes != null || upiQrImageUrl.isNotEmpty)
+                    OutlinedButton(
+                      onPressed: () => setState(() {
+                        upiQrFile = null;
+                        upiQrBytes = null;
+                        upiQrImageUrl = '';
+                      }),
+                      child: const Text('Remove'),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  ]);
+
   Widget _restaurantCard() => _card('Restaurant & ordering', [
     TextFormField(
       controller: name,
@@ -614,6 +763,12 @@ class _AdminSettingsPanelState extends State<AdminSettingsPanel> {
           },
         });
       }
+      if (upiQrFile != null && upiQrBytes != null) {
+        upiQrImageUrl = await RestaurantApi.uploadImage(
+          upiQrBytes!,
+          upiQrFile!.name,
+        );
+      }
       await RestaurantApi.updateBranchSettings('${branch['_id']}', {
         'name': branchName.text.trim(),
         'location': {
@@ -625,6 +780,9 @@ class _AdminSettingsPanelState extends State<AdminSettingsPanel> {
         },
         'contact': {'phone': phone.text.trim(), 'email': email.text.trim()},
         'timezone': timezone.text.trim(),
+        'upiId': upiId.text.trim(),
+        'upiPayeeName': upiPayeeName.text.trim(),
+        'upiQrImageUrl': upiQrImageUrl.trim(),
       });
       await _load();
       if (mounted) _message('Settings saved.');

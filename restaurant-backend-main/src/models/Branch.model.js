@@ -47,6 +47,16 @@ const branchSchema = new mongoose.Schema({
         trim: true,
         default: ''
     },
+    upiPayeeName: {
+        type: String,
+        trim: true,
+        default: ''
+    },
+    upiQrImageUrl: {
+        type: String,
+        trim: true,
+        default: ''
+    },
     googleReviewUrl: {
         type: String,
         trim: true,

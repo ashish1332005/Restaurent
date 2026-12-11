@@ -108,6 +108,13 @@ exports.updateBranchSettings = async (req, res, next) => {
         if (req.body.location !== undefined) updates.location = { address:String(req.body.location?.address||'').trim().slice(0,200), city:String(req.body.location?.city||'').trim().slice(0,80), state:String(req.body.location?.state||'').trim().slice(0,80), zipcode:String(req.body.location?.zipcode||'').trim().slice(0,20), country:String(req.body.location?.country||'').trim().slice(0,80) };
         if (req.body.contact !== undefined) updates.contact = { phone:String(req.body.contact?.phone||'').replace(/[^0-9+]/g,'').slice(0,16), email:String(req.body.contact?.email||'').trim().toLowerCase().slice(0,120) };
         if (req.body.timezone !== undefined) { const timezone=String(req.body.timezone).trim(); try { Intl.DateTimeFormat('en-US',{timeZone:timezone}); } catch(_){ return res.status(400).json({success:false,message:'Invalid timezone'}); } updates.timezone=timezone; }
+        if (req.body.upiId !== undefined) updates.upiId = String(req.body.upiId || '').trim().slice(0, 120);
+        if (req.body.upiPayeeName !== undefined) updates.upiPayeeName = String(req.body.upiPayeeName || '').trim().slice(0, 120);
+        if (req.body.upiQrImageUrl !== undefined) updates.upiQrImageUrl = String(req.body.upiQrImageUrl || '').trim().slice(0, 500);
+        if (req.body.wifiPassword !== undefined) updates.wifiPassword = String(req.body.wifiPassword || '').trim().slice(0, 100);
+        if (req.body.googleReviewUrl !== undefined) updates.googleReviewUrl = String(req.body.googleReviewUrl || '').trim().slice(0, 300);
+        if (req.body.gstNumber !== undefined) updates.gstNumber = String(req.body.gstNumber || '').trim().slice(0, 40);
+        if (req.body.fssaiNumber !== undefined) updates.fssaiNumber = String(req.body.fssaiNumber || '').trim().slice(0, 40);
         const updated = await Branch.findByIdAndUpdate(branch._id, updates, { new:true, runValidators:true });
         res.json({ success:true, data:updated });
     } catch(error){ next(error); }

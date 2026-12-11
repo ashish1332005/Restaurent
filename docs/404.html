@@ -1778,24 +1778,28 @@
 
         const googleUrl = restaurantData?.services?.googleReviewUrl || 'https://maps.google.com';
         const branchUpi = (restaurantData?.branch?.upiId || '').trim();
-        const restoName = restaurantData?.restaurant?.name || 'Restaurant';
+        const rawUpiQr = (restaurantData?.branch?.upiQrImageUrl || '').trim();
+        const customUpiQrImg = rawUpiQr
+          ? (rawUpiQr.startsWith('http') ? rawUpiQr : ('https://restaurent-2-xq6f.onrender.com' + (rawUpiQr.startsWith('/') ? rawUpiQr : '/' + rawUpiQr)))
+          : '';
+        const restoName = (restaurantData?.branch?.upiPayeeName || restaurantData?.restaurant?.name || 'Restaurant').trim();
         const tableLabel = restaurantData?.table?.name || 'Table';
         const payableAmount = Number(bill.unpaidTotal ?? bill.total ?? 0);
         const upiUrl = branchUpi && payableAmount > 0
           ? `upi://pay?pa=${encodeURIComponent(branchUpi)}&pn=${encodeURIComponent(restoName)}&am=${payableAmount.toFixed(2)}&cu=INR&tn=${encodeURIComponent('Bill ' + tableLabel)}`
           : '';
-        const upiQrImg = upiUrl
+        const qrImgToDisplay = customUpiQrImg || (upiUrl
           ? `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(upiUrl)}`
-          : '';
+          : '');
 
-        const upiSectionHtml = branchUpi && payableAmount > 0 ? `
+        const upiSectionHtml = (branchUpi || customUpiQrImg) && payableAmount > 0 ? `
           <div style="background:#F8FAFC; border:1.5px solid #E2E8F0; border-radius:16px; padding:16px; margin-bottom:14px; text-align:center;">
-            <div style="font-weight:800; font-size:15px; color:#0F172A; margin-bottom:4px;">⚡ Instant UPI Payment (0% Fee)</div>
-            <div style="font-size:12px; color:#64748B; margin-bottom:12px;">Pay directly to <strong>${restoName}</strong> (${branchUpi})</div>
-            <img src="${upiQrImg}" alt="UPI QR" style="width:168px; height:168px; border-radius:12px; border:1px solid #E2E8F0; padding:6px; background:#fff; margin-bottom:12px;" />
-            <a href="${upiUrl}" class="btn-main-cta" style="background:#0F172A; text-decoration:none; display:flex; justify-content:center; align-items:center; gap:8px; margin-bottom:8px;">
-              <span>📱 Pay ₹${payableAmount.toFixed(2)} via GPay / PhonePe / Paytm</span>
-            </a>
+            <div style="font-weight:800; font-size:15px; color:#0F172A; margin-bottom:4px;">⚡ PhonePe / UPI Direct Payment (0% Fee)</div>
+            <div style="font-size:12px; color:#64748B; margin-bottom:12px;">Pay directly to <strong>${restoName}</strong>${branchUpi ? ' (' + branchUpi + ')' : ''}</div>
+            ${qrImgToDisplay ? `<img src="${qrImgToDisplay}" alt="PhonePe UPI QR" style="width:185px; height:185px; object-fit:contain; border-radius:12px; border:1px solid #E2E8F0; padding:6px; background:#fff; margin-bottom:12px;" />` : ''}
+            ${upiUrl ? `<a href="${upiUrl}" class="btn-main-cta" style="background:#5F259F; text-decoration:none; display:flex; justify-content:center; align-items:center; gap:8px; margin-bottom:8px;">
+              <span>📱 Pay ₹${payableAmount.toFixed(2)} via PhonePe / GPay / Paytm</span>
+            </a>` : ''}
             <button class="btn-main-cta" style="background:#16A34A; font-size:13px; padding:11px;" onclick="notifyUpiPaid()">
               <span>✅ I Have Paid via UPI (Notify Cashier)</span>
             </button>
