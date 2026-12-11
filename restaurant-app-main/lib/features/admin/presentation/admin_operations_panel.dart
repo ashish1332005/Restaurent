@@ -3843,14 +3843,14 @@ class AdminOperationsPanel extends StatelessWidget {
                     ),
                     FilledButton.icon(
                       style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xFF0F172A),
+                        backgroundColor: const Color(0xFFD92D20),
                         foregroundColor: Colors.white,
                         padding: const EdgeInsets.symmetric(
                           horizontal: 16,
                           vertical: 12,
                         ),
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: BorderRadius.circular(8),
                         ),
                       ),
                       onPressed: _writeBlocked
@@ -4067,17 +4067,28 @@ class AdminOperationsPanel extends StatelessWidget {
     final qrActive = table['qrTokenActive'] != false;
     final color = _tableStatusColor(status);
     final circular = table['shape'] == 'Circle';
+    final tileBg = status == 'Occupied'
+        ? const Color(0xFFEFF6FF)
+        : status == 'Cleaning'
+        ? const Color(0xFFFEF2F2)
+        : status == 'Reserved'
+        ? const Color(0xFFFFFBEB)
+        : Colors.white;
     return Container(
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        color: tileBg,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: status == 'Available'
+              ? const Color(0xFFE5E7EB)
+              : color.withValues(alpha: 0.45),
+        ),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF0F172A).withValues(alpha: 0.03),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
+            color: Colors.black.withValues(alpha: 0.03),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
           ),
         ],
       ),

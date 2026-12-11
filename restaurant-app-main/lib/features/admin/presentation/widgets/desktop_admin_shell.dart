@@ -51,53 +51,43 @@ class DesktopAdminSidebar extends StatelessWidget {
       curve: Curves.easeOutCubic,
       width: collapsed ? 76 : 256,
       decoration: const BoxDecoration(
-        color: Color(0xFF0F172A),
+        color: Colors.white,
         border: Border(
-          right: BorderSide(color: Color(0xFF1E293B), width: 1),
+          right: BorderSide(color: Color(0xFFE5E7EB), width: 1),
         ),
       ),
       child: Column(
         children: [
-          // Brand Header
-          SizedBox(
-            height: 64,
+          // Petpooja-Style Red Brand Header
+          Container(
+            height: 60,
+            color: const Color(0xFFD92D20),
             child: Padding(
               padding: EdgeInsets.symmetric(horizontal: collapsed ? 12 : 16),
               child: Row(
                 children: [
                   Container(
-                    width: 36,
-                    height: 36,
+                    width: 34,
+                    height: 34,
                     decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [Color(0xFFF59E0B), Color(0xFFD97706)],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ),
-                      borderRadius: BorderRadius.circular(10),
-                      boxShadow: [
-                        BoxShadow(
-                          color: const Color(0xFFF59E0B).withValues(alpha: 0.28),
-                          blurRadius: 10,
-                          offset: const Offset(0, 3),
-                        ),
-                      ],
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(9),
                     ),
                     child: const Icon(
                       Icons.restaurant_rounded,
-                      color: Colors.white,
+                      color: Color(0xFFD92D20),
                       size: 20,
                     ),
                   ),
                   if (!collapsed) ...[
-                    const SizedBox(width: 11),
+                    const SizedBox(width: 10),
                     Expanded(
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Mehmaan OS',
+                            'Mehmaan POS',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: GoogleFonts.dmSans(
@@ -108,12 +98,12 @@ class DesktopAdminSidebar extends StatelessWidget {
                             ),
                           ),
                           Text(
-                            'Restaurant Suite',
+                            'Billing & Cloud Suite',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: GoogleFonts.dmSans(
-                              color: const Color(0xFF94A3B8),
-                              fontSize: 11,
+                              color: Colors.white.withValues(alpha: 0.85),
+                              fontSize: 10.5,
                               fontWeight: FontWeight.w500,
                             ),
                           ),
@@ -124,9 +114,9 @@ class DesktopAdminSidebar extends StatelessWidget {
                       tooltip: 'Collapse sidebar',
                       onPressed: onToggleCollapse,
                       icon: const Icon(
-                        Icons.keyboard_double_arrow_left_rounded,
-                        color: Color(0xFF94A3B8),
-                        size: 18,
+                        Icons.menu_open_rounded,
+                        color: Colors.white,
+                        size: 19,
                       ),
                       visualDensity: VisualDensity.compact,
                     ),
@@ -137,19 +127,19 @@ class DesktopAdminSidebar extends StatelessWidget {
           ),
           if (collapsed)
             Padding(
-              padding: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.only(top: 6, bottom: 4),
               child: IconButton(
                 tooltip: 'Expand sidebar',
                 onPressed: onToggleCollapse,
                 icon: const Icon(
                   Icons.keyboard_double_arrow_right_rounded,
-                  color: Color(0xFF94A3B8),
+                  color: Color(0xFF6B7280),
                   size: 18,
                 ),
                 visualDensity: VisualDensity.compact,
               ),
             ),
-          const Divider(height: 1, color: Color(0xFF1E293B)),
+          const Divider(height: 1, color: Color(0xFFE5E7EB)),
           // Grouped Nav Links
           Expanded(
             child: ListView(
@@ -177,7 +167,7 @@ class DesktopAdminSidebar extends StatelessWidget {
                           height: 1,
                           indent: 12,
                           endIndent: 12,
-                          color: Color(0xFF1E293B),
+                          color: Color(0xFFE5E7EB),
                         ),
                       ),
                     for (final page in section.pages)
@@ -198,8 +188,9 @@ class DesktopAdminSidebar extends StatelessWidget {
           Container(
             padding: EdgeInsets.all(collapsed ? 10 : 12),
             decoration: const BoxDecoration(
+              color: Color(0xFFF9FAFB),
               border: Border(
-                top: BorderSide(color: Color(0xFF1E293B), width: 1),
+                top: BorderSide(color: Color(0xFFE5E7EB), width: 1),
               ),
             ),
             child: collapsed
@@ -213,12 +204,12 @@ class DesktopAdminSidebar extends StatelessWidget {
                         height: 44,
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
-                          color: const Color(0xFF1E293B),
+                          color: const Color(0xFFFEF2F2),
                           borderRadius: BorderRadius.circular(10),
                         ),
                         child: const Icon(
                           Icons.logout_rounded,
-                          color: Color(0xFFCBD5E1),
+                          color: Color(0xFFD92D20),
                           size: 18,
                         ),
                       ),
@@ -228,11 +219,11 @@ class DesktopAdminSidebar extends StatelessWidget {
                     children: [
                       CircleAvatar(
                         radius: 17,
-                        backgroundColor: const Color(0xFF1E293B),
+                        backgroundColor: const Color(0xFFFEF2F2),
                         child: Text(
                           initial,
                           style: GoogleFonts.dmSans(
-                            color: const Color(0xFFFBBF24),
+                            color: const Color(0xFFD92D20),
                             fontWeight: FontWeight.w800,
                             fontSize: 13,
                           ),
@@ -249,7 +240,7 @@ class DesktopAdminSidebar extends StatelessWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: GoogleFonts.dmSans(
-                                color: Colors.white,
+                                color: const Color(0xFF111827),
                                 fontSize: 13,
                                 fontWeight: FontWeight.w700,
                               ),
@@ -259,7 +250,7 @@ class DesktopAdminSidebar extends StatelessWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: GoogleFonts.dmSans(
-                                color: const Color(0xFF94A3B8),
+                                color: const Color(0xFF6B7280),
                                 fontSize: 11,
                               ),
                             ),
@@ -271,7 +262,7 @@ class DesktopAdminSidebar extends StatelessWidget {
                         onPressed: onSignOut,
                         icon: const Icon(
                           Icons.logout_rounded,
-                          color: Color(0xFF94A3B8),
+                          color: Color(0xFF6B7280),
                           size: 18,
                         ),
                         visualDensity: VisualDensity.compact,
@@ -310,15 +301,15 @@ class _SidebarNavItemState extends State<_SidebarNavItem> {
   @override
   Widget build(BuildContext context) {
     final bg = widget.active
-        ? const Color(0xFF1E293B)
+        ? const Color(0xFFFEF2F2)
         : _hovered
-        ? const Color(0xFF162033)
+        ? const Color(0xFFF3F4F6)
         : Colors.transparent;
     final fg = widget.active
-        ? Colors.white
+        ? const Color(0xFFD92D20)
         : _hovered
-        ? const Color(0xFFE2E8F0)
-        : const Color(0xFF94A3B8);
+        ? const Color(0xFF111827)
+        : const Color(0xFF4B5563);
 
     final child = MouseRegion(
       cursor: SystemMouseCursors.click,
@@ -335,10 +326,10 @@ class _SidebarNavItemState extends State<_SidebarNavItem> {
           ),
           decoration: BoxDecoration(
             color: bg,
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(9),
             border: widget.active
                 ? Border.all(
-                    color: const Color(0xFFF59E0B).withValues(alpha: 0.40),
+                    color: const Color(0xFFFECACA),
                     width: 1,
                   )
                 : null,
@@ -348,7 +339,7 @@ class _SidebarNavItemState extends State<_SidebarNavItem> {
                   child: Icon(
                     widget.icon,
                     size: 20,
-                    color: widget.active ? const Color(0xFFFBBF24) : fg,
+                    color: fg,
                   ),
                 )
               : Row(
@@ -356,7 +347,7 @@ class _SidebarNavItemState extends State<_SidebarNavItem> {
                     Icon(
                       widget.icon,
                       size: 18,
-                      color: widget.active ? const Color(0xFFFBBF24) : fg,
+                      color: fg,
                     ),
                     const SizedBox(width: 11),
                     Expanded(
@@ -378,7 +369,7 @@ class _SidebarNavItemState extends State<_SidebarNavItem> {
                         width: 6,
                         height: 6,
                         decoration: const BoxDecoration(
-                          color: Color(0xFFF59E0B),
+                          color: Color(0xFFD92D20),
                           shape: BoxShape.circle,
                         ),
                       ),
@@ -624,17 +615,17 @@ class DesktopCommandTopBar extends StatelessWidget {
             FilledButton.icon(
               onPressed: onTakeOrder,
               style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFF0F172A),
+                backgroundColor: const Color(0xFFD92D20),
                 foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 14,
                   vertical: 10,
                 ),
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(8),
                 ),
               ),
-              icon: const Icon(Icons.add_rounded, size: 17),
+              icon: const Icon(Icons.point_of_sale_rounded, size: 17),
               label: Text(
                 'New Order',
                 style: GoogleFonts.dmSans(

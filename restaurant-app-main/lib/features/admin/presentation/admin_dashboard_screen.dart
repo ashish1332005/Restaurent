@@ -244,7 +244,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         child: Scaffold(
           key: scaffoldKey,
           backgroundColor: wide
-              ? const Color(0xFFF8FAFC)
+              ? const Color(0xFFF3F4F6)
               : HospitalityColors.canvas,
           drawer: wide ? null : Drawer(child: SafeArea(child: _nav(true))),
           bottomNavigationBar: wide ? null : _mobileNavigation(),
@@ -1384,7 +1384,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               TextButton(
                 onPressed: onAction,
                 style: TextButton.styleFrom(
-                  foregroundColor: const Color(0xFFD97706),
+                  foregroundColor: const Color(0xFFD92D20),
                   textStyle: GoogleFonts.dmSans(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w700,

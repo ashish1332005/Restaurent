@@ -94,18 +94,12 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
   @override
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width >= 1050;
-    final menu = _menu();
     final checkout = _checkout();
-    return wide
-        ? Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(flex: 3, child: menu),
-              const SizedBox(width: 16),
-              SizedBox(width: 390, child: checkout),
-            ],
-          )
-        : Stack(
+    if (wide) {
+      return _petpoojaDesktopPos(checkout);
+    }
+    final menu = _menu();
+    return Stack(
             children: [
               Padding(
                 padding: EdgeInsets.only(bottom: cart.isNotEmpty ? 88 : 0),
@@ -237,6 +231,309 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
                 onPressed: () => _openMobileCheckout(context, checkoutWidget),
                 icon: const Icon(Icons.receipt_long_rounded, size: 18),
                 label: const Text('Review', style: TextStyle(fontWeight: FontWeight.w800)),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _petpoojaDesktopPos(Widget checkout) {
+    final query = search.text.trim().toLowerCase();
+    final categories = <String>[];
+    final seenCats = <String>{};
+    for (final item in widget.menu) {
+      if (item['categoryId'] is Map && item['categoryId']['name'] != null) {
+        final name = item['categoryId']['name'].toString();
+        if (seenCats.add(name)) categories.add(name);
+      }
+    }
+    final availableItems = widget.menu.where((item) {
+      if (item['isAvailable'] == false) return false;
+      if (vegOnly && item['isVeg'] == false) return false;
+      if (selectedCategory != 'all') {
+        final catName = item['categoryId'] is Map
+            ? item['categoryId']['name']?.toString()
+            : null;
+        if (catName != selectedCategory) return false;
+      }
+      if (query.isEmpty) return true;
+      return [
+        item['name'],
+        item['nameHi'],
+        item['categoryId'] is Map ? item['categoryId']['name'] : '',
+      ].join(' ').toLowerCase().contains(query);
+    }).toList();
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Pane 1: Petpooja Vertical Category Rail
+        Container(
+          width: 184,
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0xFFE5E7EB)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                decoration: const BoxDecoration(
+                  color: Color(0xFF1F2937),
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(11)),
+                ),
+                child: Text(
+                  'CATEGORIES',
+                  style: GoogleFonts.dmSans(
+                    color: Colors.white,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.9,
+                  ),
+                ),
+              ),
+              _petpoojaCatTile('All Items', 'all'),
+              const Divider(height: 1, color: Color(0xFFF3F4F6)),
+              for (final cat in categories) ...[
+                _petpoojaCatTile(cat, cat),
+                const Divider(height: 1, color: Color(0xFFF3F4F6)),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(width: 12),
+        // Pane 2: Fast Search + Compact Color-Coded Dish Tile Grid
+        Expanded(
+          child: Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFFE5E7EB)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: search,
+                        onChanged: (_) => setState(() {}),
+                        decoration: InputDecoration(
+                          prefixIcon: const Icon(
+                            Icons.search_rounded,
+                            size: 19,
+                          ),
+                          hintText: 'Search dish by name or short code...',
+                          isDense: true,
+                          filled: true,
+                          fillColor: const Color(0xFFF9FAFB),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(9),
+                            borderSide: const BorderSide(
+                              color: Color(0xFFE5E7EB),
+                            ),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(9),
+                            borderSide: const BorderSide(
+                              color: Color(0xFFE5E7EB),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    FilterChip(
+                      avatar: const Icon(
+                        Icons.eco_rounded,
+                        color: Color(0xFF16A34A),
+                        size: 16,
+                      ),
+                      label: const Text('Pure Veg'),
+                      selected: vegOnly,
+                      selectedColor: const Color(0xFFDCFCE7),
+                      onSelected: (val) => setState(() => vegOnly = val),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                if (availableItems.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 48),
+                    child: Center(
+                      child: Text(
+                        query.isEmpty
+                            ? 'No available dishes in this category'
+                            : 'No matching dishes found',
+                        style: GoogleFonts.dmSans(
+                          color: const Color(0xFF6B7280),
+                        ),
+                      ),
+                    ),
+                  )
+                else
+                  LayoutBuilder(
+                    builder: (_, box) {
+                      final cols = box.maxWidth >= 720
+                          ? 4
+                          : box.maxWidth >= 500
+                          ? 3
+                          : 2;
+                      const gap = 10.0;
+                      final tileW = (box.maxWidth - gap * (cols - 1)) / cols;
+                      return Wrap(
+                        spacing: gap,
+                        runSpacing: gap,
+                        children: availableItems
+                            .map(
+                              (item) => SizedBox(
+                                width: tileW,
+                                child: _petpoojaDishTile(item),
+                              ),
+                            )
+                            .toList(),
+                      );
+                    },
+                  ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
+        // Pane 3: Live Bill / KOT Terminal
+        SizedBox(width: 390, child: checkout),
+      ],
+    );
+  }
+
+  Widget _petpoojaCatTile(String label, String key) {
+    final active = selectedCategory == key;
+    return InkWell(
+      onTap: () => setState(() => selectedCategory = key),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        decoration: BoxDecoration(
+          color: active ? const Color(0xFFFEF2F2) : Colors.transparent,
+          border: Border(
+            left: BorderSide(
+              color: active ? const Color(0xFFD92D20) : Colors.transparent,
+              width: 3.5,
+            ),
+          ),
+        ),
+        child: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: GoogleFonts.dmSans(
+            fontSize: 13,
+            fontWeight: active ? FontWeight.w800 : FontWeight.w600,
+            color: active ? const Color(0xFFD92D20) : const Color(0xFF374151),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _petpoojaDishTile(Map<String, dynamic> item) {
+    final isVeg = item['isVeg'] != false;
+    final stripColor = isVeg
+        ? const Color(0xFF16A34A)
+        : const Color(0xFFDC2626);
+    final price = (item['basePrice'] as num? ?? 0).toDouble();
+    final inCart = cart.entries
+        .where((e) => '${e.value.item['_id']}' == '${item['_id']}')
+        .fold(0, (sum, e) => sum + e.value.quantity);
+
+    return Material(
+      color: inCart > 0 ? const Color(0xFFFEF2F2) : const Color(0xFFFAFAFA),
+      borderRadius: BorderRadius.circular(10),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => _quickAdd(item),
+        onLongPress: () => _configure(item),
+        child: Container(
+          height: 86,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: inCart > 0
+                  ? const Color(0xFFD92D20)
+                  : const Color(0xFFE5E7EB),
+              width: inCart > 0 ? 1.5 : 1,
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(width: 5, height: double.infinity, color: stripColor),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        '${item['name'] ?? 'Dish'}',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.dmSans(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: const Color(0xFF111827),
+                          height: 1.2,
+                        ),
+                      ),
+                      Row(
+                        children: [
+                          Text(
+                            '₹${price.toStringAsFixed(0)}',
+                            style: GoogleFonts.dmSans(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w800,
+                              color: const Color(0xFF1F2937),
+                            ),
+                          ),
+                          const Spacer(),
+                          if (inCart > 0)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFD92D20),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                '$inCart',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            )
+                          else
+                            const Icon(
+                              Icons.add_circle_outline_rounded,
+                              size: 18,
+                              color: Color(0xFF9CA3AF),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ],
           ),
@@ -642,11 +939,11 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
               Expanded(
                 child: FilledButton(
                   style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFF0F172A),
+                    backgroundColor: const Color(0xFFD92D20),
                     foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(vertical: 14),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(10),
                     ),
                   ),
                   onPressed: busy || cart.isEmpty ? null : () => _submit(true),
@@ -659,7 +956,7 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
                             color: HospitalityColors.surface,
                           ),
                         )
-                      : const Text('Pay & Send'),
+                      : const Text('Save & Pay'),
                 ),
               ),
             ],
