@@ -1,4 +1,4 @@
-﻿const Restaurant = require('../../models/Restaurant.model');
+const Restaurant = require('../../models/Restaurant.model');
 const Branch = require('../../models/Branch.model');
 const { assertRestaurantAccess, isSuperAdmin } = require('../../utils/access-scope');
 
@@ -72,16 +72,24 @@ exports.updateRestaurantSettings = async (req, res, next) => {
             updates.name = name;
         }
         if (req.body.logo !== undefined) updates.logo = String(req.body.logo).trim().slice(0,500);
-        if (req.body.orderRadiusMeters !== undefined) {
+        if (req.body.orderRadiusMeters !== undefined && req.body.orderRadiusMeters !== null && req.body.orderRadiusMeters !== '') {
             const radius = Number(req.body.orderRadiusMeters);
-            if (!Number.isFinite(radius) || radius < 10 || radius > 1000) return res.status(400).json({ success:false, message:'Order radius must be between 10 and 1000 metres' });
+            if (!Number.isFinite(radius) || radius < 10 || radius > 5000) return res.status(400).json({ success:false, message:'Order radius must be between 10 and 5000 metres' });
             updates.orderRadiusMeters = radius;
         }
         if (req.body.geoLocation !== undefined) {
-            if (req.body.geoLocation?.latitude === null || req.body.geoLocation?.latitude === undefined || req.body.geoLocation?.longitude === null || req.body.geoLocation?.longitude === undefined) return res.status(400).json({ success:false, message:'Restaurant coordinates are required' });
-            const latitude = Number(req.body.geoLocation.latitude), longitude = Number(req.body.geoLocation.longitude);
-            if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 || !Number.isFinite(longitude) || longitude < -180 || longitude > 180) return res.status(400).json({ success:false, message:'Invalid restaurant coordinates' });
-            updates.geoLocation = { latitude, longitude };
+            const rawLat = req.body.geoLocation?.latitude;
+            const rawLng = req.body.geoLocation?.longitude;
+            const isClearing = (rawLat === null || rawLat === undefined || rawLat === '') && (rawLng === null || rawLng === undefined || rawLng === '');
+            if (isClearing) {
+                updates.geoLocation = { latitude: null, longitude: null };
+            } else {
+                const latitude = Number(rawLat), longitude = Number(rawLng);
+                if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 || !Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
+                    return res.status(400).json({ success:false, message:'Invalid restaurant coordinates' });
+                }
+                updates.geoLocation = { latitude, longitude };
+            }
         }
         if (req.body.settings !== undefined) {
             const currency = String(req.body.settings?.currency || restaurant.settings?.currency || 'INR').trim().toUpperCase();

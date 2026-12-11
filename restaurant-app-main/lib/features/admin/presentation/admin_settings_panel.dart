@@ -709,11 +709,32 @@ class _AdminSettingsPanelState extends State<AdminSettingsPanel> {
         latitude.text = position.latitude.toStringAsFixed(6);
         longitude.text = position.longitude.toStringAsFixed(6);
       });
+      var savedToServer = false;
+      if (canEditRestaurant && restaurant['_id'] != null) {
+        try {
+          await RestaurantApi.updateRestaurantSettings('${restaurant['_id']}', {
+            'orderRadiusMeters': double.tryParse(radius.text) ?? 100,
+            'geoLocation': {
+              'latitude': position.latitude,
+              'longitude': position.longitude,
+            },
+          });
+          savedToServer = true;
+          await _load();
+        } catch (e) {
+          if (mounted) {
+            _message('GPS captured, save failed: ${RestaurantApi.messageFor(e)}');
+          }
+        }
+      }
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           backgroundColor: const Color(0xFF16A34A),
           content: Text(
-            '📍 GPS Captured: ${position.latitude.toStringAsFixed(4)}, ${position.longitude.toStringAsFixed(4)}',
+            savedToServer
+                ? '📍 GPS Captured & Saved: ${position.latitude.toStringAsFixed(4)}, ${position.longitude.toStringAsFixed(4)}'
+                : '📍 GPS Captured: ${position.latitude.toStringAsFixed(4)}, ${position.longitude.toStringAsFixed(4)} — tap Save settings.',
           ),
         ),
       );
