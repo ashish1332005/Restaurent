@@ -123,6 +123,8 @@ const orderSchema = new mongoose.Schema({
         default: 'Unpaid'
     },
     kitchenNotes: String,
+    cancelReason: { type: String, trim: true, default: '' },
+    cancelledBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
     inventoryConsumed: { type: Boolean, default: false }
 }, {
     timestamps: true

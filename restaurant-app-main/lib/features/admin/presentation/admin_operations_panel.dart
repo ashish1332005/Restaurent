@@ -14,6 +14,7 @@ import '../../../core/theme/hospitality_theme.dart';
 import '../../../core/theme/royal_admin_ui.dart';
 import '../../../core/theme/headless_select_field.dart';
 import '../../../core/services/qr_download_service.dart';
+import '../../../core/services/receipt_print_service.dart';
 import 'admin_attendance_panel.dart';
 import 'admin_inventory_panel.dart';
 import 'admin_kitchen_panel.dart';
@@ -711,6 +712,59 @@ class AdminOperationsPanel extends StatelessWidget {
                     'Rs ' + (order['total'] ?? 0).toString(),
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
                       color: HospitalityColors.saffronDark,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => _printOrderSlip(
+                        context,
+                        '${order['_id'] ?? ''}',
+                        isKot: true,
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                      ),
+                      icon: const Icon(Icons.kitchen_rounded, size: 14),
+                      label: const Text('KOT', style: TextStyle(fontSize: 11.5)),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => _printOrderSlip(
+                        context,
+                        '${order['_id'] ?? ''}',
+                        isKot: false,
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                      ),
+                      icon: const Icon(Icons.print_rounded, size: 14),
+                      label: const Text('Bill', style: TextStyle(fontSize: 11.5)),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => _sendOrderWhatsApp(
+                        context,
+                        '${order['_id'] ?? ''}',
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        foregroundColor: const Color(0xFF15803D),
+                        side: const BorderSide(color: Color(0xFF86EFAC)),
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                      ),
+                      icon: const Icon(Icons.chat_rounded, size: 14),
+                      label: const Text('WA', style: TextStyle(fontSize: 11.5)),
                     ),
                   ),
                 ],
@@ -4801,13 +4855,172 @@ class AdminOperationsPanel extends StatelessWidget {
         : value;
   }
 
+  Future<void> _printOrderSlip(
+    BuildContext context,
+    String orderId, {
+    bool isKot = false,
+  }) async {
+    if (orderId.isEmpty) return;
+    try {
+      final data = isKot
+          ? await RestaurantApi.getKotReceipt(orderId, width: 80)
+          : await RestaurantApi.getBillReceipt(orderId, width: 80);
+      final rawText = '${data['rawText'] ?? ''}';
+      if (rawText.trim().isEmpty) {
+        if (context.mounted) _message(context, 'Receipt is empty.');
+        return;
+      }
+      if (kIsWeb) {
+        final escaped = rawText
+            .replaceAll('&', '&amp;')
+            .replaceAll('<', '&lt;')
+            .replaceAll('>', '&gt;');
+        final html =
+            '<div class="receipt"><pre style="margin:0;font-size:11px;line-height:1.35;white-space:pre-wrap;font-family:monospace;">$escaped</pre></div>';
+        await printReceiptHtml(html, title: isKot ? 'KOT Slip' : 'Thermal Bill');
+      } else if (context.mounted) {
+        await showDialog<void>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: Text(isKot ? 'KOT Thermal Slip' : 'Customer Bill Receipt'),
+            content: SingleChildScrollView(
+              child: SelectableText(
+                rawText,
+                style: const TextStyle(fontFamily: 'monospace', fontSize: 11.5),
+              ),
+            ),
+            actions: [
+              TextButton.icon(
+                onPressed: () {
+                  Clipboard.setData(ClipboardData(text: rawText));
+                  Navigator.pop(ctx);
+                  _message(context, 'Receipt copied for Bluetooth printer.');
+                },
+                icon: const Icon(Icons.copy_rounded, size: 16),
+                label: const Text('Copy'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Close'),
+              ),
+            ],
+          ),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) _message(context, RestaurantApi.messageFor(e));
+    }
+  }
+
+  Future<void> _sendOrderWhatsApp(BuildContext context, String orderId) async {
+    if (orderId.isEmpty) return;
+    try {
+      final data = await RestaurantApi.getWhatsAppBill(orderId);
+      final urlStr = '${data['shareUrl'] ?? ''}';
+      if (urlStr.isEmpty) return;
+      final uri = Uri.parse(urlStr);
+      if (await canLaunchUrl(uri)) {
+        await launchUrl(uri, mode: LaunchMode.externalApplication);
+      } else {
+        await Clipboard.setData(ClipboardData(text: '${data['message'] ?? urlStr}'));
+        if (context.mounted) {
+          _message(context, 'WhatsApp bill copied to clipboard.');
+        }
+      }
+    } catch (e) {
+      if (context.mounted) _message(context, RestaurantApi.messageFor(e));
+    }
+  }
+
   Future<void> _orderStatus(
     BuildContext context,
     Map<String, dynamic> order,
     String status,
   ) async {
+    String? cancelReason;
+    if (status == 'Cancelled') {
+      final ctrl = TextEditingController();
+      String quick = '';
+      cancelReason = await showDialog<String>(
+        context: context,
+        builder: (dialogCtx) => StatefulBuilder(
+          builder: (_, setDlg) => AlertDialog(
+            title: const Text('Cancel Order · Reason Required'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'This cancellation will be logged in the Owner Audit Log.',
+                  style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    'Customer cancelled',
+                    'Wrong item entered',
+                    'Item out of stock',
+                    'Duplicate KOT',
+                  ].map((r) {
+                    final sel = quick == r;
+                    return ChoiceChip(
+                      label: Text(r, style: const TextStyle(fontSize: 11.5)),
+                      selected: sel,
+                      selectedColor: const Color(0xFFD92D20),
+                      labelStyle: TextStyle(
+                        color: sel ? Colors.white : const Color(0xFF1F2937),
+                      ),
+                      onSelected: (_) {
+                        setDlg(() {
+                          quick = r;
+                          ctrl.text = r;
+                        });
+                      },
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: ctrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Cancellation Reason *',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogCtx),
+                child: const Text('Back'),
+              ),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFFD92D20),
+                ),
+                onPressed: () {
+                  final text = ctrl.text.trim();
+                  if (text.isEmpty) return;
+                  Navigator.pop(dialogCtx, text);
+                },
+                child: const Text('Confirm Cancel'),
+              ),
+            ],
+          ),
+        ),
+      );
+      ctrl.dispose();
+      if (cancelReason == null || cancelReason.trim().isEmpty) return;
+    }
     try {
-      await RestaurantApi.updateOrderStatus('${order['_id']}', status);
+      await RestaurantApi.updateOrderStatus(
+        '${order['_id']}',
+        status,
+        reason: cancelReason,
+      );
       reload();
     } catch (error) {
       if (context.mounted) {

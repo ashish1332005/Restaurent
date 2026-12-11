@@ -6,6 +6,7 @@ const Invoice = require('../../models/Invoice.model');
 const TableSession = require('../../models/TableSession.model');
 const Inventory = require('../../models/Inventory.model');
 const InventoryMovement = require('../../models/InventoryMovement.model');
+const AuditLog = require('../../models/AuditLog.model');
 const socketService = require('../../services/socket.service');
 const { assertBranchAccess, isSuperAdmin } = require('../../utils/access-scope');
 const { recordPaidCustomerOrder } = require('../../services/customer-loyalty.service');
@@ -220,6 +221,18 @@ exports.createOrder = async (req, res, next) => {
             const { recordCouponUsage } = require('../../utils/coupon-helper');
             await recordCouponUsage(appliedCoupon._id);
         }
+        if (manualDiscount > 0) {
+            await AuditLog.create({
+                branchId,
+                actorId: req.user.id,
+                actorName: req.user.name || 'Staff',
+                actorRole: roleName || '',
+                action: 'MANUAL_DISCOUNT',
+                entityId: String(order._id),
+                amount: manualDiscount,
+                reason: String(req.body.discountReason || `Manual POS discount on order #${String(order._id).slice(-6).toUpperCase()}`).trim().slice(0, 300)
+            }).catch(() => {});
+        }
         if (order.tableId) await Table.findByIdAndUpdate(order.tableId, { status: 'Occupied' });
         const io = socketService.getIo();
         io.to(`branch_${order.branchId}`).emit('newOrder', order);
@@ -254,8 +267,21 @@ exports.updateOrderStatus = async (req, res, next) => {
             if (order.inventoryConsumed) {
                 await restockInventoryForOrder(order, req.user._id);
             }
+            const cancelReason = String(req.body.reason || req.body.cancelReason || '').trim().slice(0, 300);
             order.status = 'Cancelled';
+            order.cancelReason = cancelReason;
+            order.cancelledBy = req.user.id;
             await order.save();
+            await AuditLog.create({
+                branchId: order.branchId,
+                actorId: req.user.id,
+                actorName: req.user.name || 'Staff',
+                actorRole: req.user.role?.name || '',
+                action: 'ORDER_CANCELLED',
+                entityId: String(order._id),
+                amount: Number(order.total || 0),
+                reason: cancelReason || `Cancelled order #${String(order._id).slice(-6).toUpperCase()}`
+            }).catch(() => {});
             if (order.tableId) {
                 const remainingActive = await Order.exists({
                     tableId: order.tableId,

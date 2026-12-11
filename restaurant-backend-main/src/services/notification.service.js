@@ -57,6 +57,8 @@ const generateWhatsAppInvoice = async (orderId) => {
     msg += `*Payment Status:* ${order.paymentStatus === 'Paid' ? 'PAID ✅' : 'PENDING ⏳'}\n`;
     if (invoice?.paymentMethod) {
         msg += `*Paid via:* ${invoice.paymentMethod.toUpperCase()}\n`;
+    } else if (order.paymentStatus !== 'Paid' && branch?.upiId) {
+        msg += `📲 *Pay directly via UPI / PhonePe:* ${branch.upiId}\n`;
     }
     msg += `--------------------------------\n`;
     msg += `🙏 *${branch?.invoiceFooter || 'Thank you for dining with us! Visit again.'}*\n`;

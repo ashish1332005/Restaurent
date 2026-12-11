@@ -1,7 +1,10 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../../core/network/restaurant_api.dart';
+import '../../../core/services/receipt_print_service.dart';
 import '../../../core/storage/local_storage.dart';
 import '../../../core/theme/hospitality_theme.dart';
 import '../../../core/theme/headless_select_field.dart';
@@ -124,6 +127,85 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
     _message('Held order restored to cart.');
   }
 
+  String _escapeHtml(String input) => input
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;');
+
+  Future<void> _printOrderReceipt(String orderId, {bool isKot = false}) async {
+    if (orderId.isEmpty) return;
+    try {
+      final data = isKot
+          ? await RestaurantApi.getKotReceipt(orderId, width: 80)
+          : await RestaurantApi.getBillReceipt(orderId, width: 80);
+      final rawText = '${data['rawText'] ?? ''}';
+      if (rawText.trim().isEmpty) {
+        _message('Receipt data is empty.');
+        return;
+      }
+      if (kIsWeb) {
+        final html =
+            '<div class="receipt"><pre style="margin:0;font-size:11px;line-height:1.35;white-space:pre-wrap;font-family:monospace;">${_escapeHtml(rawText)}</pre></div>';
+        await printReceiptHtml(
+          html,
+          title: isKot ? 'KOT Slip' : 'Thermal Bill',
+        );
+      } else {
+        if (!mounted) return;
+        await showDialog<void>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: Text(isKot ? 'KOT Thermal Slip' : 'Customer Bill Receipt'),
+            content: SingleChildScrollView(
+              child: SelectableText(
+                rawText,
+                style: const TextStyle(fontFamily: 'monospace', fontSize: 11.5),
+              ),
+            ),
+            actions: [
+              TextButton.icon(
+                onPressed: () {
+                  Clipboard.setData(ClipboardData(text: rawText));
+                  Navigator.pop(ctx);
+                  _message('Receipt copied for Bluetooth thermal printer.');
+                },
+                icon: const Icon(Icons.copy_rounded, size: 16),
+                label: const Text('Copy Text'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Close'),
+              ),
+            ],
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) _message(RestaurantApi.messageFor(e));
+    }
+  }
+
+  Future<void> _sendWhatsAppBill(String orderId) async {
+    if (orderId.isEmpty) return;
+    try {
+      final data = await RestaurantApi.getWhatsAppBill(orderId);
+      final urlStr = '${data['shareUrl'] ?? ''}';
+      if (urlStr.isEmpty) {
+        _message('Could not generate WhatsApp bill link.');
+        return;
+      }
+      final uri = Uri.parse(urlStr);
+      if (await canLaunchUrl(uri)) {
+        await launchUrl(uri, mode: LaunchMode.externalApplication);
+      } else {
+        await Clipboard.setData(ClipboardData(text: '${data['message'] ?? urlStr}'));
+        _message('WhatsApp bill copied to clipboard.');
+      }
+    } catch (e) {
+      if (mounted) _message(RestaurantApi.messageFor(e));
+    }
+  }
+
   Future<void> _settleRunningTableBill(
     List<Map<String, dynamic>> running,
     double runningTotal,
@@ -131,90 +213,191 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
     if (running.isEmpty || busy) return;
     String method = 'Cash';
     final cashSplitCtrl = TextEditingController();
+    final cashTenderCtrl = TextEditingController(
+      text: runningTotal.toStringAsFixed(0),
+    );
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogCtx) => StatefulBuilder(
-        builder: (_, setDlg) => AlertDialog(
-          title: Text('Settle Table Bill · ₹${runningTotal.toStringAsFixed(0)}'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '${running.length} active order(s) will be marked Paid and the table will be freed.',
-                style: const TextStyle(fontSize: 13, color: Color(0xFF475569)),
-              ),
-              const SizedBox(height: 14),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: ['Cash', 'UPI', 'Card', 'Split'].map((m) {
-                  final sel = method == m;
-                  return ChoiceChip(
-                    label: Text(m == 'Split' ? 'Split (Cash+UPI)' : m),
-                    selected: sel,
-                    selectedColor: const Color(0xFFD92D20),
-                    labelStyle: TextStyle(
-                      color: sel ? Colors.white : const Color(0xFF1F2937),
-                      fontWeight: FontWeight.w700,
+        builder: (_, setDlg) {
+          final tendered = double.tryParse(cashTenderCtrl.text) ?? 0;
+          final changeReturn = (tendered - runningTotal).clamp(
+            0,
+            double.infinity,
+          );
+          return AlertDialog(
+            title: Text(
+              'Settle Table Bill · ₹${runningTotal.toStringAsFixed(0)}',
+            ),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${running.length} active order(s) will be marked Paid and the table will be freed.',
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: Color(0xFF475569),
                     ),
-                    onSelected: (_) => setDlg(() => method = m),
-                  );
-                }).toList(),
-              ),
-              if (method == 'Split') ...[
-                const SizedBox(height: 12),
-                TextField(
-                  controller: cashSplitCtrl,
-                  keyboardType: TextInputType.number,
-                  onChanged: (_) => setDlg(() {}),
-                  decoration: InputDecoration(
-                    labelText: 'Cash Received (₹)',
-                    helperText:
-                        'Remaining ₹${(runningTotal - (double.tryParse(cashSplitCtrl.text) ?? 0)).clamp(0, runningTotal).toStringAsFixed(0)} via UPI',
-                    border: const OutlineInputBorder(),
-                    isDense: true,
                   ),
-                ),
-              ],
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogCtx, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFFD92D20),
+                  const SizedBox(height: 14),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: ['Cash', 'UPI', 'Card', 'Split'].map((m) {
+                      final sel = method == m;
+                      return ChoiceChip(
+                        label: Text(m == 'Split' ? 'Split (Cash+UPI)' : m),
+                        selected: sel,
+                        selectedColor: const Color(0xFFD92D20),
+                        labelStyle: TextStyle(
+                          color: sel ? Colors.white : const Color(0xFF1F2937),
+                          fontWeight: FontWeight.w700,
+                        ),
+                        onSelected: (_) => setDlg(() => method = m),
+                      );
+                    }).toList(),
+                  ),
+                  if (method == 'Cash') ...[
+                    const SizedBox(height: 14),
+                    TextField(
+                      controller: cashTenderCtrl,
+                      keyboardType: TextInputType.number,
+                      onChanged: (_) => setDlg(() {}),
+                      decoration: const InputDecoration(
+                        labelText: 'Cash Given by Customer (₹)',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        runningTotal.ceil(),
+                        100,
+                        200,
+                        500,
+                        2000,
+                      ].toSet().map((amt) {
+                        return ActionChip(
+                          label: Text(
+                            amt == runningTotal.ceil() ? 'Exact' : '₹$amt',
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          onPressed: () {
+                            cashTenderCtrl.text = '$amt';
+                            setDlg(() {});
+                          },
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 10),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFECFDF5),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: const Color(0xFFA7F3D0)),
+                      ),
+                      child: Row(
+                        children: [
+                          const Text(
+                            'Change Return:',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF065F46),
+                            ),
+                          ),
+                          const Spacer(),
+                          Text(
+                            '₹${changeReturn.toStringAsFixed(0)}',
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w900,
+                              color: Color(0xFF047857),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  if (method == 'Split') ...[
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: cashSplitCtrl,
+                      keyboardType: TextInputType.number,
+                      onChanged: (_) => setDlg(() {}),
+                      decoration: InputDecoration(
+                        labelText: 'Cash Received (₹)',
+                        helperText:
+                            'Remaining ₹${(runningTotal - (double.tryParse(cashSplitCtrl.text) ?? 0)).clamp(0, runningTotal).toStringAsFixed(0)} via UPI',
+                        border: const OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                    ),
+                  ],
+                ],
               ),
-              onPressed: () => Navigator.pop(dialogCtx, true),
-              child: const Text('Confirm Paid'),
             ),
-          ],
-        ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogCtx, false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFFD92D20),
+                ),
+                onPressed: () => Navigator.pop(dialogCtx, true),
+                child: const Text('Confirm Paid'),
+              ),
+            ],
+          );
+        },
       ),
     );
     final cashSplitAmt = double.tryParse(cashSplitCtrl.text) ?? 0;
     cashSplitCtrl.dispose();
+    cashTenderCtrl.dispose();
     if (confirmed != true) return;
     setState(() => busy = true);
     try {
-      final paymentPayload = method == 'Split'
-          ? {
-              'paymentMethod': 'Split',
-              'splitPayments': [
-                {'method': 'Cash', 'amount': cashSplitAmt},
-                {
-                  'method': 'UPI',
-                  'amount': (runningTotal - cashSplitAmt).clamp(0, runningTotal),
-                },
-              ],
-            }
-          : {'paymentMethod': method};
+      String? lastOrderId;
       for (final o in running) {
         final oid = '${o['_id'] ?? ''}';
         if (oid.isEmpty) continue;
+        lastOrderId = oid;
+        final oTotal = (o['total'] as num? ?? 0).toDouble();
+        final paymentPayload = method == 'Split'
+            ? {
+                'paymentMethod': 'Split',
+                'splitPayments': [
+                  {
+                    'paymentMethod': 'Cash',
+                    'amount': double.parse(
+                      cashSplitAmt.clamp(0.01, oTotal - 0.01).toStringAsFixed(2),
+                    ),
+                  },
+                  {
+                    'paymentMethod': 'UPI',
+                    'amount': double.parse(
+                      (oTotal - cashSplitAmt.clamp(0.01, oTotal - 0.01))
+                          .toStringAsFixed(2),
+                    ),
+                  },
+                ],
+              }
+            : {'paymentMethod': method};
         await RestaurantApi.createBill(oid, paymentPayload);
       }
       if (tableId != null && tableId!.isNotEmpty) {
@@ -223,6 +406,13 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
       widget.reload();
       if (!mounted) return;
       _message('Table bill settled ($method) & table is now Available.');
+      if (lastOrderId != null) {
+        await _showReceipt(
+          running.last,
+          {'total': runningTotal},
+          {'paymentMethod': method},
+        );
+      }
     } catch (e) {
       if (mounted) _message(RestaurantApi.messageFor(e));
     } finally {
@@ -1517,7 +1707,7 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
       });
       Map<String, dynamic>? bill;
       if (pay) {
-        bill = await RestaurantApi.createBill('', payment!);
+        bill = await RestaurantApi.createBill('${order['_id'] ?? ''}', payment!);
       }
       if (!mounted) return;
       if (pay && bill != null) {
@@ -1700,7 +1890,27 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
         ),
       ),
       actions: [
+        OutlinedButton.icon(
+          onPressed: () => _printOrderReceipt(
+            '${order['_id'] ?? ''}',
+            isKot: false,
+          ),
+          icon: const Icon(Icons.print_rounded, size: 16),
+          label: const Text('Print Bill'),
+        ),
+        OutlinedButton.icon(
+          onPressed: () => _sendWhatsAppBill('${order['_id'] ?? ''}'),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: const Color(0xFF15803D),
+            side: const BorderSide(color: Color(0xFF86EFAC)),
+          ),
+          icon: const Icon(Icons.chat_rounded, size: 16),
+          label: const Text('WhatsApp'),
+        ),
         FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: const Color(0xFFD92D20),
+          ),
           onPressed: () => Navigator.pop(dialogContext),
           child: const Text('Done'),
         ),

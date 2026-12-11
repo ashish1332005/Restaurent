@@ -350,8 +350,116 @@ class RestaurantApi {
     );
   }
 
-  static Future<void> updateOrderStatus(String id, String status) async {
-    await _client.patch<void>('/orders/$id/status', data: {'status': status});
+  static Future<void> updateOrderStatus(
+    String id,
+    String status, {
+    String? reason,
+  }) async {
+    await _client.patch<void>(
+      '/orders/$id/status',
+      data: {
+        'status': status,
+        if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
+      },
+    );
+  }
+
+  static Future<Map<String, dynamic>> getKotReceipt(
+    String orderId, {
+    int width = 80,
+  }) async {
+    final response = await _client.get<Map<String, dynamic>>(
+      '/orders/$orderId/kot-receipt',
+      queryParameters: {'width': width},
+    );
+    return Map<String, dynamic>.from(
+      response.data?['data'] as Map? ?? const {},
+    );
+  }
+
+  static Future<Map<String, dynamic>> getBillReceipt(
+    String orderId, {
+    int width = 80,
+  }) async {
+    final response = await _client.get<Map<String, dynamic>>(
+      '/orders/$orderId/bill-receipt',
+      queryParameters: {'width': width},
+    );
+    return Map<String, dynamic>.from(
+      response.data?['data'] as Map? ?? const {},
+    );
+  }
+
+  static Future<Map<String, dynamic>> getWhatsAppBill(String orderId) async {
+    final response = await _client.post<Map<String, dynamic>>(
+      '/orders/$orderId/whatsapp-bill',
+    );
+    return Map<String, dynamic>.from(
+      response.data?['data'] as Map? ?? const {},
+    );
+  }
+
+  static Future<Map<String, dynamic>> getCashRegisterSummary(
+    String branchId,
+  ) async {
+    final response = await _client.get<Map<String, dynamic>>(
+      '/cash-register/summary',
+      queryParameters: {'branchId': branchId},
+    );
+    return Map<String, dynamic>.from(
+      response.data?['data'] as Map? ?? const {},
+    );
+  }
+
+  static Future<Map<String, dynamic>> openCashShift(
+    String branchId,
+    double openingCash,
+  ) async {
+    final response = await _client.post<Map<String, dynamic>>(
+      '/cash-register/open',
+      data: {'branchId': branchId, 'openingCash': openingCash},
+    );
+    return Map<String, dynamic>.from(
+      response.data?['data'] as Map? ?? const {},
+    );
+  }
+
+  static Future<Map<String, dynamic>> addCashExpense(
+    String branchId, {
+    required String title,
+    required double amount,
+    String category = 'Supplies',
+  }) async {
+    final response = await _client.post<Map<String, dynamic>>(
+      '/cash-register/expense',
+      data: {
+        'branchId': branchId,
+        'title': title,
+        'amount': amount,
+        'category': category,
+      },
+    );
+    return Map<String, dynamic>.from(
+      response.data?['data'] as Map? ?? const {},
+    );
+  }
+
+  static Future<Map<String, dynamic>> closeCashShift(
+    String branchId, {
+    required double actualClosingCash,
+    String notes = '',
+  }) async {
+    final response = await _client.post<Map<String, dynamic>>(
+      '/cash-register/close',
+      data: {
+        'branchId': branchId,
+        'actualClosingCash': actualClosingCash,
+        'notes': notes,
+      },
+    );
+    return Map<String, dynamic>.from(
+      response.data?['data'] as Map? ?? const {},
+    );
   }
 
   static Future<Map<String, dynamic>> createTable(

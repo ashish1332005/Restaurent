@@ -98,6 +98,7 @@ app.use('/api/v1/payments', require('./modules/payments/payments.routes'));
 app.use('/api/v1/platform', require('./modules/platform/platform.routes'));
 app.use('/api/v1/service-requests', require('./modules/service-requests/service-requests.routes'));
 app.use('/api/v1/attendance', require('./modules/attendance/attendance.routes'));
+app.use('/api/v1/cash-register', require('./modules/cash-register/cash-register.routes'));
 
 app.get('/health', (req, res) => res.status(200).json({ success: true, status: 'ok', uptimeSeconds: Math.floor(process.uptime()) }));
 app.get('/ready', (req, res) => {
