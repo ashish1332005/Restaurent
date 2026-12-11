@@ -399,6 +399,9 @@ class DesktopCommandTopBar extends StatelessWidget {
     required this.onTakeOrder,
     required this.onOpenPlans,
     required this.onRefresh,
+    this.pendingOrdersCount = 0,
+    this.onOpenOrders,
+    this.onOpenTables,
   });
 
   final String pageTitle;
@@ -411,6 +414,9 @@ class DesktopCommandTopBar extends StatelessWidget {
   final VoidCallback onTakeOrder;
   final VoidCallback onOpenPlans;
   final VoidCallback onRefresh;
+  final int pendingOrdersCount;
+  final VoidCallback? onOpenOrders;
+  final VoidCallback? onOpenTables;
 
   @override
   Widget build(BuildContext context) {
@@ -610,8 +616,33 @@ class DesktopCommandTopBar extends StatelessWidget {
                 ),
               ),
             ),
+          if (onOpenTables != null) ...[
+            const SizedBox(width: 8),
+            OutlinedButton.icon(
+              onPressed: onOpenTables,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: const Color(0xFF1F2937),
+                side: const BorderSide(color: Color(0xFFE5E7EB)),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+              icon: const Icon(Icons.table_restaurant_rounded, size: 16),
+              label: Text(
+                'Tables',
+                style: GoogleFonts.dmSans(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
           if (canTakeOrder) ...[
-            const SizedBox(width: 10),
+            const SizedBox(width: 8),
             FilledButton.icon(
               onPressed: onTakeOrder,
               style: FilledButton.styleFrom(
@@ -635,7 +666,30 @@ class DesktopCommandTopBar extends StatelessWidget {
               ),
             ),
           ],
-          const SizedBox(width: 6),
+          if (onOpenOrders != null) ...[
+            const SizedBox(width: 6),
+            IconButton(
+              tooltip: pendingOrdersCount > 0
+                  ? '$pendingOrdersCount pending order(s)'
+                  : 'Live orders',
+              onPressed: onOpenOrders,
+              icon: Badge(
+                isLabelVisible: pendingOrdersCount > 0,
+                backgroundColor: const Color(0xFFD92D20),
+                label: Text('$pendingOrdersCount'),
+                child: Icon(
+                  pendingOrdersCount > 0
+                      ? Icons.notifications_active_rounded
+                      : Icons.notifications_none_rounded,
+                  color: pendingOrdersCount > 0
+                      ? const Color(0xFFD92D20)
+                      : const Color(0xFF475569),
+                  size: 21,
+                ),
+              ),
+            ),
+          ],
+          const SizedBox(width: 2),
           IconButton(
             tooltip: 'Plans & Billing',
             onPressed: onOpenPlans,

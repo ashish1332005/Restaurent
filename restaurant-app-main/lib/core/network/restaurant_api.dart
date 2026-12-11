@@ -380,6 +380,17 @@ class RestaurantApi {
     );
   }
 
+  static Future<Map<String, dynamic>> transferTable(
+    String sourceTableId,
+    String targetTableId,
+  ) async {
+    final response = await _client.post<Map<String, dynamic>>(
+      '/tables/$sourceTableId/transfer',
+      data: {'targetTableId': targetTableId},
+    );
+    return response.data ?? const {};
+  }
+
   static Future<void> setTableQrActive(String id, bool isActive) async =>
       _client.patch<void>(
         '/tables/$id/qr/status',

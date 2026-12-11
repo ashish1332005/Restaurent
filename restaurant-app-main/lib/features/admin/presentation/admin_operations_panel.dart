@@ -4001,6 +4001,7 @@ class AdminOperationsPanel extends StatelessWidget {
                                 child: _tableVisualCard(
                                   context,
                                   table,
+                                  allTables: tables,
                                   runningTotal:
                                       runningTotals['${table['_id']}'] ?? 0,
                                 ),
@@ -4092,6 +4093,7 @@ class AdminOperationsPanel extends StatelessWidget {
   Widget _tableVisualCard(
     BuildContext context,
     Map<String, dynamic> table, {
+    List<Map<String, dynamic>> allTables = const [],
     double runningTotal = 0,
   }) {
     final id = '${table['_id'] ?? ''}';
@@ -4213,9 +4215,19 @@ class AdminOperationsPanel extends StatelessWidget {
                         ),
                         PopupMenuButton<String>(
                           tooltip: 'Table actions',
-                          onSelected: (action) =>
-                              _tableAction(context, table, action),
+                          onSelected: (action) {
+                            if (action == 'transfer') {
+                              _transferTableDialog(context, table, allTables);
+                            } else {
+                              _tableAction(context, table, action);
+                            }
+                          },
                           itemBuilder: (_) => const [
+                            PopupMenuItem(
+                              value: 'transfer',
+                              child: Text('Shift / Transfer table →'),
+                            ),
+                            PopupMenuDivider(),
                             PopupMenuItem(
                               value: 'Available',
                               child: Text('Mark available'),
@@ -4327,6 +4339,86 @@ class AdminOperationsPanel extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  Future<void> _transferTableDialog(
+    BuildContext context,
+    Map<String, dynamic> sourceTable,
+    List<Map<String, dynamic>> allTables,
+  ) async {
+    final sourceId = '${sourceTable['_id'] ?? ''}';
+    final sourceName = '${sourceTable['name'] ?? 'Table'}';
+    final candidates = allTables
+        .where((t) => '${t['_id']}' != sourceId)
+        .toList();
+    if (candidates.isEmpty) {
+      _message(context, 'Add another table first to shift orders.');
+      return;
+    }
+    String? targetId = '${candidates.first['_id']}';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (_, setDlg) => AlertDialog(
+          title: Text('Shift / Transfer $sourceName'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Move all running unpaid orders & active session from $sourceName to:',
+                style: const TextStyle(fontSize: 13, color: Color(0xFF475569)),
+              ),
+              const SizedBox(height: 14),
+              DropdownButtonFormField<String>(
+                initialValue: targetId,
+                decoration: const InputDecoration(
+                  labelText: 'Destination Table',
+                  border: OutlineInputBorder(),
+                ),
+                items: candidates
+                    .map(
+                      (t) => DropdownMenuItem<String>(
+                        value: '${t['_id']}',
+                        child: Text(
+                          '${t['name'] ?? 'Table'} (${t['status'] ?? 'Available'})',
+                        ),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (v) => setDlg(() => targetId = v),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogCtx, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFFD92D20),
+              ),
+              onPressed: () => Navigator.pop(dialogCtx, true),
+              child: const Text('Transfer Now'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (confirmed != true || targetId == null || !context.mounted) return;
+    try {
+      final res = await RestaurantApi.transferTable(sourceId, targetId!);
+      reload();
+      if (context.mounted) {
+        _message(
+          context,
+          res['message']?.toString() ?? 'Table shifted successfully.',
+        );
+      }
+    } catch (e) {
+      if (context.mounted) _message(context, RestaurantApi.messageFor(e));
+    }
   }
 
   Widget _tableStateChip(String label, Color color) => Container(

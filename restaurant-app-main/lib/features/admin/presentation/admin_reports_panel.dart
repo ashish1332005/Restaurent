@@ -13,6 +13,7 @@ class AdminReportsPanel extends StatefulWidget {
 class _AdminReportsPanelState extends State<AdminReportsPanel> {
   int days = 30;
   bool loading = true;
+  String customerSearch = '';
   Map<String, dynamic> sales = {}, menu = {};
   List<Map<String, dynamic>> customers = [];
   @override
@@ -270,34 +271,127 @@ class _AdminReportsPanelState extends State<AdminReportsPanel> {
             );
           }).toList(),
   );
-  Widget _customers() => _section(
-    'Repeat customers',
-    customers.isEmpty
-        ? [const ListTile(title: Text('No repeat customer data.'))]
-        : customers
-              .take(10)
-              .map(
-                (c) => ListTile(
-                  dense: true,
-                  leading: const CircleAvatar(
-                    radius: 16,
-                    child: Icon(Icons.person_outline, size: 18),
-                  ),
-                  title: Text(
-                    '${c['name']}',
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  subtitle: Text(
-                    '${c['visitCount'] ?? 0} visits · ${c['phone'] ?? ''}',
-                  ),
-                  trailing: Tooltip(
-                    message: 'Favorite: ${c['favoriteDish'] ?? '—'}',
-                    child: Text('₹${_money(c['totalSpending'])}'),
+  Widget _customers() {
+    final q = customerSearch.trim().toLowerCase();
+    final filtered = customers.where((c) {
+      if (q.isEmpty) return true;
+      final name = '${c['name'] ?? ''}'.toLowerCase();
+      final phone = '${c['phone'] ?? ''}'.toLowerCase();
+      return name.contains(q) || phone.contains(q);
+    }).toList();
+    return Container(
+      decoration: _box(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Customer Directory (${customers.length} Guests)',
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const Text(
+                        'All visited guests with mobile number, visits & total spend',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Color(0xFF64748B),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              )
-              .toList(),
-  );
+                SizedBox(
+                  width: 220,
+                  child: TextField(
+                    onChanged: (v) => setState(() => customerSearch = v),
+                    decoration: InputDecoration(
+                      prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                      hintText: 'Search name or phone...',
+                      isDense: true,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const Divider(height: 1),
+          if (filtered.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(20),
+              child: Text('No matching customer records found.'),
+            )
+          else
+            ...filtered.take(50).map(
+              (c) => ListTile(
+                dense: true,
+                leading: const CircleAvatar(
+                  radius: 17,
+                  backgroundColor: Color(0xFFFEF2F2),
+                  child: Icon(
+                    Icons.person_outline,
+                    size: 18,
+                    color: Color(0xFFD92D20),
+                  ),
+                ),
+                title: Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        '${c['name'] ?? 'Guest'}',
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF3F4F6),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        '${c['visitCount'] ?? 1} visits',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF374151),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                subtitle: Text(
+                  '📞 ${c['phone'] ?? '—'} · Fav: ${c['favoriteDish'] ?? '—'}',
+                  style: const TextStyle(fontSize: 12),
+                ),
+                trailing: Text(
+                  '₹${_money(c['totalSpending'])}',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF111827),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
   Widget _section(String title, List<Widget> rows) => Container(
     decoration: _box(),
     child: Column(
@@ -317,17 +411,17 @@ class _AdminReportsPanelState extends State<AdminReportsPanel> {
   );
   Future<void> _export() async {
     final out = StringBuffer(
-      'Section,Name,Quantity/Visits,Revenue/Spending,Favorite Dish\n',
+      'Section,Name,Phone,Quantity/Visits,Revenue/Spending,Favorite Dish\n',
     );
     for (final raw in (menu['bestSelling'] as List? ?? const [])) {
       if (raw is Map)
         out.writeln(
-          'Best Selling,"${_csv(raw['name'])}",${raw['quantitySold'] ?? 0},${raw['revenue'] ?? 0},',
+          'Best Selling,"${_csv(raw['name'])}","",${raw['quantitySold'] ?? 0},${raw['revenue'] ?? 0},',
         );
     }
     for (final c in customers) {
       out.writeln(
-        'Customer,"${_csv(c['name'])}",${c['visitCount'] ?? 0},${c['totalSpending'] ?? 0},"${_csv(c['favoriteDish'])}"',
+        'Customer,"${_csv(c['name'])}","${_csv(c['phone'])}",${c['visitCount'] ?? 0},${c['totalSpending'] ?? 0},"${_csv(c['favoriteDish'])}"',
       );
     }
     try {

@@ -73,7 +73,7 @@ exports.getMenuPerformance = async (req, res, next) => {
 exports.getCustomerInsights = async (req, res, next) => {
     try {
         const query = await getReportQuery(req);
-        const limit = parseLimit(req.query.limit, 25);
+        const limit = parseLimit(req.query.limit, 200);
         const customerQuery = { ...query, customerPhone: { $ne: '' } };
         const [customers, favorites] = await Promise.all([
             Order.aggregate([
@@ -94,7 +94,7 @@ exports.getCustomerInsights = async (req, res, next) => {
             ])
         ]);
         const favoriteByPhone = new Map(favorites.map((entry) => [entry.phone, entry]));
-        const data = customers.map((customer) => ({ name: customer.name || 'Guest', phone: maskPhone(customer._id), visitCount: customer.visitCount, totalSpending: Math.round(customer.totalSpending * 100) / 100, averageBill: Math.round(customer.averageBill * 100) / 100, lastVisit: customer.lastVisit, favoriteDish: favoriteByPhone.get(customer._id)?.favoriteDish || null, favoriteDishQuantity: favoriteByPhone.get(customer._id)?.favoriteDishQuantity || 0 }));
+        const data = customers.map((customer) => ({ name: customer.name || 'Guest', phone: String(customer._id || ''), visitCount: customer.visitCount, totalSpending: Math.round(customer.totalSpending * 100) / 100, averageBill: Math.round(customer.averageBill * 100) / 100, lastVisit: customer.lastVisit, favoriteDish: favoriteByPhone.get(customer._id)?.favoriteDish || null, favoriteDishQuantity: favoriteByPhone.get(customer._id)?.favoriteDishQuantity || 0 }));
         res.status(200).json({ success: true, data });
     } catch (error) {
         next(error);
@@ -124,7 +124,7 @@ exports.getCustomerProfiles = async (req, res, next) => {
         const search = String(req.query.search || '').trim().slice(0, 80);
         if (search) query.name = new RegExp(escapeRegExp(search), 'i');
         const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
-        const limit = parseLimit(req.query.limit, 25);
+        const limit = parseLimit(req.query.limit, 200);
         const [total, customers] = await Promise.all([
             RestaurantCustomer.countDocuments(query),
             RestaurantCustomer.find(query).sort({ lastVisitAt: -1, totalSpending: -1 }).skip((page - 1) * limit).limit(limit).lean()

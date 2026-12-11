@@ -1,5 +1,7 @@
+const mongoose = require('mongoose');
 const Table = require('../../models/Table.model');
 const TableSession = require('../../models/TableSession.model');
+const Order = require('../../models/Order.model');
 const { assertBranchAccess, isSuperAdmin } = require('../../utils/access-scope');
 const { createTableQrToken } = require('../../utils/table-qr');
 
@@ -121,4 +123,66 @@ exports.deleteTable = async (req, res, next) => {
         await table.deleteOne();
         res.status(200).json({ success: true, message: 'Table deleted' });
     } catch (error) { next(error); }
+};
+
+exports.transferTable = async (req, res, next) => {
+    try {
+        const sourceId = req.params.id;
+        const targetId = String(req.body.targetTableId || '').trim();
+        if (!mongoose.Types.ObjectId.isValid(sourceId) || !mongoose.Types.ObjectId.isValid(targetId)) {
+            return res.status(400).json({ success: false, message: 'Valid source and target table IDs are required.' });
+        }
+        if (sourceId === targetId) {
+            return res.status(400).json({ success: false, message: 'Source and target tables must be different.' });
+        }
+
+        const [sourceTable, targetTable] = await Promise.all([
+            Table.findById(sourceId),
+            Table.findById(targetId)
+        ]);
+        if (!sourceTable || !targetTable) {
+            return res.status(404).json({ success: false, message: 'Source or target table not found.' });
+        }
+        await assertBranchAccess(req.user, sourceTable.branchId);
+        if (String(sourceTable.branchId) !== String(targetTable.branchId)) {
+            return res.status(403).json({ success: false, message: 'Cannot transfer orders across different branches.' });
+        }
+
+        const moveResult = await Order.updateMany(
+            { tableId: sourceTable._id, paymentStatus: 'Unpaid', status: { $ne: 'Cancelled' } },
+            { $set: { tableId: targetTable._id } }
+        );
+
+        // Move active QR table session if target has no active session
+        const targetActiveSession = await TableSession.findOne({ tableId: targetTable._id, status: 'Active' });
+        if (!targetActiveSession) {
+            await TableSession.updateMany(
+                { tableId: sourceTable._id, status: 'Active' },
+                { $set: { tableId: targetTable._id } }
+            );
+        } else {
+            await TableSession.updateMany(
+                { tableId: sourceTable._id, status: 'Active' },
+                { $set: { status: 'Closed' } }
+            );
+        }
+
+        sourceTable.status = 'Available';
+        targetTable.status = 'Occupied';
+        await Promise.all([sourceTable.save(), targetTable.save()]);
+
+        try {
+            const io = require('../../services/socket.service').getIo();
+            io.to(`branch_${sourceTable.branchId}`).emit('tableStatusChanged', sourceTable);
+            io.to(`branch_${targetTable.branchId}`).emit('tableStatusChanged', targetTable);
+        } catch (_) {}
+
+        res.status(200).json({
+            success: true,
+            message: `Moved ${moveResult.modifiedCount} active order(s) from ${sourceTable.name} to ${targetTable.name}.`,
+            data: { sourceTable, targetTable, movedOrders: moveResult.modifiedCount }
+        });
+    } catch (error) {
+        next(error);
+    }
 };

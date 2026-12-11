@@ -30,6 +30,7 @@ class AdminPosPanel extends StatefulWidget {
 
 class _AdminPosPanelState extends State<AdminPosPanel> {
   final cart = <String, _PosLine>{};
+  final List<Map<String, dynamic>> heldOrders = [];
   final search = TextEditingController();
   final discount = TextEditingController(text: '0');
   final customerName = TextEditingController();
@@ -86,12 +87,50 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
     }).toList();
   }
 
+  void _holdCurrentCart() {
+    if (cart.isEmpty) return;
+    setState(() {
+      heldOrders.add({
+        'label': customerName.text.trim().isNotEmpty
+            ? customerName.text.trim()
+            : 'Held #${heldOrders.length + 1}',
+        'tableId': tableId,
+        'customerName': customerName.text.trim(),
+        'customerPhone': customerPhone.text.trim(),
+        'discount': discount.text.trim(),
+        'items': Map<String, _PosLine>.from(cart),
+        'total': total,
+      });
+      cart.clear();
+      customerName.clear();
+      customerPhone.clear();
+      discount.text = '0';
+    });
+    _message('Order put on Hold. You can recall it anytime.');
+  }
+
+  void _recallHeldOrder(int index) {
+    final held = heldOrders[index];
+    setState(() {
+      cart
+        ..clear()
+        ..addAll(Map<String, _PosLine>.from(held['items'] as Map));
+      tableId = held['tableId'] as String?;
+      customerName.text = '${held['customerName'] ?? ''}';
+      customerPhone.text = '${held['customerPhone'] ?? ''}';
+      discount.text = '${held['discount'] ?? '0'}';
+      heldOrders.removeAt(index);
+    });
+    _message('Held order restored to cart.');
+  }
+
   Future<void> _settleRunningTableBill(
     List<Map<String, dynamic>> running,
     double runningTotal,
   ) async {
     if (running.isEmpty || busy) return;
     String method = 'Cash';
+    final cashSplitCtrl = TextEditingController();
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogCtx) => StatefulBuilder(
@@ -108,10 +147,11 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
               const SizedBox(height: 14),
               Wrap(
                 spacing: 8,
-                children: ['Cash', 'UPI', 'Card'].map((m) {
+                runSpacing: 8,
+                children: ['Cash', 'UPI', 'Card', 'Split'].map((m) {
                   final sel = method == m;
                   return ChoiceChip(
-                    label: Text(m),
+                    label: Text(m == 'Split' ? 'Split (Cash+UPI)' : m),
                     selected: sel,
                     selectedColor: const Color(0xFFD92D20),
                     labelStyle: TextStyle(
@@ -122,6 +162,21 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
                   );
                 }).toList(),
               ),
+              if (method == 'Split') ...[
+                const SizedBox(height: 12),
+                TextField(
+                  controller: cashSplitCtrl,
+                  keyboardType: TextInputType.number,
+                  onChanged: (_) => setDlg(() {}),
+                  decoration: InputDecoration(
+                    labelText: 'Cash Received (₹)',
+                    helperText:
+                        'Remaining ₹${(runningTotal - (double.tryParse(cashSplitCtrl.text) ?? 0)).clamp(0, runningTotal).toStringAsFixed(0)} via UPI',
+                    border: const OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+              ],
             ],
           ),
           actions: [
@@ -140,13 +195,27 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
         ),
       ),
     );
+    final cashSplitAmt = double.tryParse(cashSplitCtrl.text) ?? 0;
+    cashSplitCtrl.dispose();
     if (confirmed != true) return;
     setState(() => busy = true);
     try {
+      final paymentPayload = method == 'Split'
+          ? {
+              'paymentMethod': 'Split',
+              'splitPayments': [
+                {'method': 'Cash', 'amount': cashSplitAmt},
+                {
+                  'method': 'UPI',
+                  'amount': (runningTotal - cashSplitAmt).clamp(0, runningTotal),
+                },
+              ],
+            }
+          : {'paymentMethod': method};
       for (final o in running) {
         final oid = '${o['_id'] ?? ''}';
         if (oid.isEmpty) continue;
-        await RestaurantApi.createBill(oid, {'paymentMethod': method});
+        await RestaurantApi.createBill(oid, paymentPayload);
       }
       if (tableId != null && tableId!.isNotEmpty) {
         await RestaurantApi.updateTableStatus(tableId!, 'Available');
@@ -958,6 +1027,16 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
                   ),
                 ),
               ),
+              if (cart.isNotEmpty)
+                TextButton.icon(
+                  onPressed: busy ? null : _holdCurrentCart,
+                  style: TextButton.styleFrom(
+                    foregroundColor: const Color(0xFFD97706),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  icon: const Icon(Icons.pause_circle_outline_rounded, size: 16),
+                  label: const Text('Hold'),
+                ),
               if (widget.onBackToTables != null)
                 TextButton.icon(
                   onPressed: widget.onBackToTables,
@@ -970,6 +1049,35 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
                 ),
             ],
           ),
+          if (heldOrders.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: heldOrders.indexed.map((entry) {
+                final idx = entry.$1;
+                final h = entry.$2;
+                return ActionChip(
+                  avatar: const Icon(
+                    Icons.history_rounded,
+                    size: 15,
+                    color: Color(0xFFD97706),
+                  ),
+                  backgroundColor: const Color(0xFFFFFBEB),
+                  side: const BorderSide(color: Color(0xFFFDE68A)),
+                  label: Text(
+                    '${h['label']} · ₹${(h['total'] as num).toStringAsFixed(0)}',
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF92400E),
+                    ),
+                  ),
+                  onPressed: () => _recallHeldOrder(idx),
+                );
+              }).toList(),
+            ),
+          ],
           if (running.isNotEmpty) ...[
             const SizedBox(height: 10),
             Container(

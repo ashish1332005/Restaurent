@@ -1,5 +1,5 @@
 const express = require('express');
-const { createTable, getTables, updateTable, deleteTable, updateTableStatus, rotateTableQr, setTableQrActive } = require('./tables.controller');
+const { createTable, getTables, updateTable, deleteTable, updateTableStatus, rotateTableQr, setTableQrActive, transferTable } = require('./tables.controller');
 const { protect } = require('../../middlewares/auth.middleware');
 const { authorize } = require('../../middlewares/rbac.middleware');
 const { requireActiveSubscription } = require('../../middlewares/subscription.middleware');
@@ -23,5 +23,7 @@ router.patch('/:id/qr/status', authorize('Restaurant Admin', 'Manager'), setTabl
 
 router.route('/:id/status')
     .patch(authorize('Restaurant Admin', 'Manager', 'Waiter'), updateTableStatus);
+
+router.post('/:id/transfer', authorize('Restaurant Admin', 'Manager', 'Cashier', 'Waiter'), transferTable);
 
 module.exports = router;

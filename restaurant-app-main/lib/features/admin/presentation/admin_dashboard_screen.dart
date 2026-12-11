@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -20,6 +21,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   int selected = 0;
   bool sidebarCollapsed = false;
   String? activePosTableId;
+  int _pendingOrdersCount = 0;
+  Timer? _autoPollTimer;
   late final String role;
   late final String userName;
   late Future<List<List<Map<String, dynamic>>>> data;
@@ -53,6 +56,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     final storedBranch = '${profile['branchId'] ?? ''}'.trim();
     branchId = storedBranch.isEmpty ? null : storedBranch;
     data = _load();
+    _autoPollTimer = Timer.periodic(
+      const Duration(seconds: 20),
+      (_) => _pollIncomingOrders(),
+    );
     if ({
       'Admin',
       'Restaurant Admin',
@@ -63,6 +70,48 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     } else {
       branchesLoading = false;
     }
+  }
+
+  @override
+  void dispose() {
+    _autoPollTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _pollIncomingOrders() async {
+    if (!mounted) return;
+    try {
+      final orders = await RestaurantApi.getOrders(branchId: branchId);
+      if (!mounted) return;
+      final nextPending = orders
+          .where((o) => o['status'] == 'Pending')
+          .length;
+      if (nextPending > _pendingOrdersCount) {
+        SystemSound.play(SystemSoundType.alert);
+        HapticFeedback.heavyImpact();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: const Color(0xFFD92D20),
+            behavior: SnackBarBehavior.floating,
+            content: Text(
+              '🔔 New Order Received! ($nextPending pending in queue)',
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+            action: SnackBarAction(
+              label: 'View Orders',
+              textColor: Colors.white,
+              onPressed: () => setState(() => selected = 1),
+            ),
+          ),
+        );
+        setState(() {
+          _pendingOrdersCount = nextPending;
+          data = _load();
+        });
+      } else if (nextPending != _pendingOrdersCount) {
+        setState(() => _pendingOrdersCount = nextPending);
+      }
+    } catch (_) {}
   }
 
   List<int> _allowedPages(String value) => switch (value) {
@@ -274,9 +323,16 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                             branchId: branchId,
                             branchesLoading: branchesLoading,
                             canTakeOrder: allowed.contains(5),
+                            pendingOrdersCount: _pendingOrdersCount,
                             onSelectBranch: _selectBranch,
                             onOpenSearch: _openCommandPalette,
                             onTakeOrder: () => setState(() => selected = 5),
+                            onOpenTables: allowed.contains(3)
+                                ? () => setState(() => selected = 3)
+                                : null,
+                            onOpenOrders: allowed.contains(1)
+                                ? () => setState(() => selected = 1)
+                                : null,
                             onOpenPlans: () => context.push('/subscription'),
                             onRefresh: () => setState(() => data = _load()),
                           ),
