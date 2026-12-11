@@ -1777,6 +1777,30 @@
         });
 
         const googleUrl = restaurantData?.services?.googleReviewUrl || 'https://maps.google.com';
+        const branchUpi = (restaurantData?.branch?.upiId || '').trim();
+        const restoName = restaurantData?.restaurant?.name || 'Restaurant';
+        const tableLabel = restaurantData?.table?.name || 'Table';
+        const payableAmount = Number(bill.unpaidTotal ?? bill.total ?? 0);
+        const upiUrl = branchUpi && payableAmount > 0
+          ? `upi://pay?pa=${encodeURIComponent(branchUpi)}&pn=${encodeURIComponent(restoName)}&am=${payableAmount.toFixed(2)}&cu=INR&tn=${encodeURIComponent('Bill ' + tableLabel)}`
+          : '';
+        const upiQrImg = upiUrl
+          ? `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(upiUrl)}`
+          : '';
+
+        const upiSectionHtml = branchUpi && payableAmount > 0 ? `
+          <div style="background:#F8FAFC; border:1.5px solid #E2E8F0; border-radius:16px; padding:16px; margin-bottom:14px; text-align:center;">
+            <div style="font-weight:800; font-size:15px; color:#0F172A; margin-bottom:4px;">⚡ Instant UPI Payment (0% Fee)</div>
+            <div style="font-size:12px; color:#64748B; margin-bottom:12px;">Pay directly to <strong>${restoName}</strong> (${branchUpi})</div>
+            <img src="${upiQrImg}" alt="UPI QR" style="width:168px; height:168px; border-radius:12px; border:1px solid #E2E8F0; padding:6px; background:#fff; margin-bottom:12px;" />
+            <a href="${upiUrl}" class="btn-main-cta" style="background:#0F172A; text-decoration:none; display:flex; justify-content:center; align-items:center; gap:8px; margin-bottom:8px;">
+              <span>📱 Pay ₹${payableAmount.toFixed(2)} via GPay / PhonePe / Paytm</span>
+            </a>
+            <button class="btn-main-cta" style="background:#16A34A; font-size:13px; padding:11px;" onclick="notifyUpiPaid()">
+              <span>✅ I Have Paid via UPI (Notify Cashier)</span>
+            </button>
+          </div>
+        ` : '';
 
         document.getElementById('billContent').innerHTML = `
           <div style="background:#FFF9F3; border:1.5px solid #FED7AA; border-radius:18px; padding:18px; margin-bottom:16px;">
@@ -1795,9 +1819,14 @@
             </div>
           </div>
 
-          <div style="display:flex; gap:10px; margin-bottom:14px;">
-            <button class="btn-main-cta" style="background:#16A34A;" onclick="callService('Bill')">
-              <span>🔔 Request Waiter for Bill</span>
+          ${upiSectionHtml}
+
+          <div style="display:flex; flex-direction:column; gap:10px; margin-bottom:14px;">
+            <button class="btn-main-cta" style="background:#2563EB;" onclick="startOnlinePayment()">
+              <span>💳 Pay Online (Card / UPI Gateway)</span>
+            </button>
+            <button class="btn-main-cta" style="background:#475569;" onclick="callService('Bill')">
+              <span>🔔 Pay at Counter / Request Bill</span>
             </button>
           </div>
 
@@ -1812,6 +1841,60 @@
         openModal('billModal');
       } catch (e) {
         alert('Failed to load bill.');
+      }
+    }
+
+    async function notifyUpiPaid() {
+      if (!activeSession || !activeSession.sessionToken) return;
+      try {
+        const restoGeo = restaurantData?.restaurant?.geoLocation;
+        let coords = userLocation;
+        if (hasValidRestoGeo(restoGeo) && !coords) coords = await getCustomerPosition();
+        const res = await fetch(API_BASE + '/qr/table/' + encodeURIComponent(tableCode) + '/request', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-table-session-token': activeSession.sessionToken
+          },
+          body: JSON.stringify({
+            type: 'Bill',
+            paymentMethod: 'UPI',
+            latitude: coords ? coords.latitude : undefined,
+            longitude: coords ? coords.longitude : undefined
+          })
+        });
+        const json = await res.json();
+        if (json.success) {
+          alert('✅ Cashier has been notified of your UPI payment! Thank you.');
+        } else {
+          alert(json.message || 'Could not notify cashier.');
+        }
+      } catch (e) {
+        alert('Network error.');
+      }
+    }
+
+    async function startOnlinePayment() {
+      if (!activeSession || !activeSession.sessionToken) {
+        alert('Please place an order first.');
+        return;
+      }
+      try {
+        const res = await fetch(API_BASE + '/qr/table/' + encodeURIComponent(tableCode) + '/payment-link', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-table-session-token': activeSession.sessionToken
+          }
+        });
+        const json = await res.json();
+        if (json.success && json.data?.paymentUrl) {
+          window.open(json.data.paymentUrl, '_blank');
+        } else {
+          alert(json.message || 'Online card gateway is not enabled by this restaurant. Please pay via UPI or at the counter.');
+        }
+      } catch (e) {
+        alert('Could not open online payment gateway.');
       }
     }
 
