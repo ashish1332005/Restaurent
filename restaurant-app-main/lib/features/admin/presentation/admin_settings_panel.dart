@@ -264,19 +264,20 @@ class _AdminSettingsPanelState extends State<AdminSettingsPanel> {
   );
   Future<void> _pickUpiQr() async {
     try {
-      final result = await FilePicker.platform.pickFiles(
-        type: FileType.image,
-        withData: true,
+      final file = await FilePicker.pickFile(
+        type: FileType.custom,
+        allowedExtensions: const ['jpg', 'jpeg', 'png', 'webp'],
       );
-      if (result == null || result.files.isEmpty) return;
-      final file = result.files.first;
-      if (file.bytes == null) {
-        _message('Could not read QR image file.');
+      if (file == null) return;
+      final length = await file.length();
+      if (length > 3 * 1024 * 1024) {
+        _message('Choose an image smaller than 3 MB.');
         return;
       }
+      final bytes = await file.readAsBytes();
       setState(() {
         upiQrFile = file;
-        upiQrBytes = file.bytes;
+        upiQrBytes = bytes;
       });
     } catch (e) {
       _message('Error selecting QR image: $e');
