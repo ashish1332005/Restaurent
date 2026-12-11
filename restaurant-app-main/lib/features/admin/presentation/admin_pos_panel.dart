@@ -13,11 +13,17 @@ class AdminPosPanel extends StatefulWidget {
     required this.tables,
     required this.branchId,
     required this.reload,
+    this.orders = const [],
+    this.initialTableId,
+    this.onBackToTables,
   });
   final List<Map<String, dynamic>> menu;
   final List<Map<String, dynamic>> tables;
+  final List<Map<String, dynamic>> orders;
   final String? branchId;
+  final String? initialTableId;
   final VoidCallback reload;
+  final VoidCallback? onBackToTables;
   @override
   State<AdminPosPanel> createState() => _AdminPosPanelState();
 }
@@ -32,6 +38,128 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
   bool busy = false;
   String selectedCategory = 'all';
   bool vegOnly = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncInitialTable(widget.initialTableId);
+  }
+
+  @override
+  void didUpdateWidget(covariant AdminPosPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialTableId != null &&
+        widget.initialTableId != oldWidget.initialTableId) {
+      _syncInitialTable(widget.initialTableId);
+    }
+  }
+
+  void _syncInitialTable(String? id) {
+    if (id == null || id.isEmpty) return;
+    final exists = widget.tables.any((t) => '${t['_id']}' == id);
+    if (!exists) return;
+    tableId = id;
+    final running = _runningOrdersForTable(id);
+    if (running.isNotEmpty) {
+      final first = running.first;
+      if (customerName.text.trim().isEmpty &&
+          '${first['customerName'] ?? ''}'.trim().isNotEmpty) {
+        customerName.text = '${first['customerName']}'.trim();
+      }
+      if (customerPhone.text.trim().isEmpty &&
+          '${first['customerPhone'] ?? ''}'.trim().isNotEmpty) {
+        customerPhone.text = '${first['customerPhone']}'.trim();
+      }
+    }
+  }
+
+  List<Map<String, dynamic>> _runningOrdersForTable(String? id) {
+    if (id == null || id.isEmpty) return const [];
+    return widget.orders.where((o) {
+      if (o['paymentStatus'] == 'Paid' || o['status'] == 'Cancelled') {
+        return false;
+      }
+      final tid = o['tableId'] is Map
+          ? '${o['tableId']['_id'] ?? ''}'
+          : '${o['tableId'] ?? ''}';
+      return tid == id;
+    }).toList();
+  }
+
+  Future<void> _settleRunningTableBill(
+    List<Map<String, dynamic>> running,
+    double runningTotal,
+  ) async {
+    if (running.isEmpty || busy) return;
+    String method = 'Cash';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (_, setDlg) => AlertDialog(
+          title: Text('Settle Table Bill · ₹${runningTotal.toStringAsFixed(0)}'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '${running.length} active order(s) will be marked Paid and the table will be freed.',
+                style: const TextStyle(fontSize: 13, color: Color(0xFF475569)),
+              ),
+              const SizedBox(height: 14),
+              Wrap(
+                spacing: 8,
+                children: ['Cash', 'UPI', 'Card'].map((m) {
+                  final sel = method == m;
+                  return ChoiceChip(
+                    label: Text(m),
+                    selected: sel,
+                    selectedColor: const Color(0xFFD92D20),
+                    labelStyle: TextStyle(
+                      color: sel ? Colors.white : const Color(0xFF1F2937),
+                      fontWeight: FontWeight.w700,
+                    ),
+                    onSelected: (_) => setDlg(() => method = m),
+                  );
+                }).toList(),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogCtx, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFFD92D20),
+              ),
+              onPressed: () => Navigator.pop(dialogCtx, true),
+              child: const Text('Confirm Paid'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (confirmed != true) return;
+    setState(() => busy = true);
+    try {
+      for (final o in running) {
+        final oid = '${o['_id'] ?? ''}';
+        if (oid.isEmpty) continue;
+        await RestaurantApi.createBill(oid, {'paymentMethod': method});
+      }
+      if (tableId != null && tableId!.isNotEmpty) {
+        await RestaurantApi.updateTableStatus(tableId!, 'Available');
+      }
+      widget.reload();
+      if (!mounted) return;
+      _message('Table bill settled ($method) & table is now Available.');
+    } catch (e) {
+      if (mounted) _message(RestaurantApi.messageFor(e));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
 
   @override
   void dispose() {
@@ -805,19 +933,130 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
     );
   }
 
-  Widget _checkout() => Container(
-    padding: const EdgeInsets.all(18),
-    decoration: _box(),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          'Current order',
-          style: GoogleFonts.playfairDisplay(
-            fontSize: 23,
-            fontWeight: FontWeight.w700,
+  Widget _checkout() {
+    final running = _runningOrdersForTable(tableId);
+    final runningTotal = running.fold<double>(
+      0,
+      (sum, o) => sum + ((o['total'] as num?)?.toDouble() ?? 0),
+    );
+    final isWaiter = (LocalStorage.getRole() ?? '') == 'Waiter';
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: _box(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Current order',
+                  style: GoogleFonts.dmSans(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                    color: const Color(0xFF111827),
+                  ),
+                ),
+              ),
+              if (widget.onBackToTables != null)
+                TextButton.icon(
+                  onPressed: widget.onBackToTables,
+                  style: TextButton.styleFrom(
+                    foregroundColor: const Color(0xFFD92D20),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  icon: const Icon(Icons.table_restaurant_rounded, size: 16),
+                  label: const Text('Tables'),
+                ),
+            ],
           ),
-        ),
+          if (running.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFEF2F2),
+                borderRadius: BorderRadius.circular(11),
+                border: Border.all(color: const Color(0xFFFECACA)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.receipt_long_rounded,
+                        size: 16,
+                        color: Color(0xFFD92D20),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          'Running Table Bill (${running.length} KOT)',
+                          style: GoogleFonts.dmSans(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w800,
+                            color: const Color(0xFF991B1B),
+                          ),
+                        ),
+                      ),
+                      Text(
+                        '₹${runningTotal.toStringAsFixed(0)}',
+                        style: GoogleFonts.dmSans(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w900,
+                          color: const Color(0xFFD92D20),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  for (final o in running.take(2))
+                    Text(
+                      (o['items'] as List? ?? const [])
+                          .map(
+                            (it) =>
+                                '${it is Map && it['menuItem'] is Map ? it['menuItem']['name'] : 'Item'} ×${it is Map ? it['quantity'] ?? 1 : 1}',
+                          )
+                          .join(', '),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        color: Color(0xFF7F1D1D),
+                      ),
+                    ),
+                  if (!isWaiter) ...[
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xFFD92D20),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                        ),
+                        onPressed: busy
+                            ? null
+                            : () => _settleRunningTableBill(
+                                running,
+                                runningTotal,
+                              ),
+                        icon: const Icon(Icons.payments_rounded, size: 16),
+                        label: Text(
+                          'Settle ₹${runningTotal.toStringAsFixed(0)} & Free Table',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
         const SizedBox(height: 14),
         HeadlessSelectField<String?>(
           label: 'Order type / table',
@@ -964,6 +1203,7 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
       ],
     ),
   );
+  }
   Widget _cartLine(String key, _PosLine line) => ListTile(
     contentPadding: EdgeInsets.zero,
     title: Text(line.item['name'].toString()),

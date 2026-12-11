@@ -30,11 +30,17 @@ class AdminOperationsPanel extends StatelessWidget {
     required this.data,
     required this.reload,
     required this.branchId,
+    this.initialPosTableId,
+    this.onOpenTablePos,
+    this.onBackToTables,
   });
   final int page;
   final Future<List<List<Map<String, dynamic>>>> data;
   final VoidCallback reload;
   final String? branchId;
+  final String? initialPosTableId;
+  final ValueChanged<String>? onOpenTablePos;
+  final VoidCallback? onBackToTables;
   bool get _subscriptionAllowsWrites =>
       LocalStorage.getRole() == 'Super Admin' ||
       LocalStorage.isSubscriptionActive();
@@ -106,7 +112,7 @@ class AdminOperationsPanel extends StatelessWidget {
           return switch (page) {
             1 => _orders(context, orders),
             2 => _menu(context, menu),
-            3 => _tables(context, tables),
+            3 => _tables(context, tables, orders),
             4 => AdminKitchenPanel(
               initialOrders: orders,
               branchId: branchId,
@@ -115,6 +121,9 @@ class AdminOperationsPanel extends StatelessWidget {
             5 => AdminPosPanel(
               menu: menu,
               tables: tables,
+              orders: orders,
+              initialTableId: initialPosTableId,
+              onBackToTables: onBackToTables,
               branchId: branchId,
               reload: reload,
             ),
@@ -3780,7 +3789,21 @@ class AdminOperationsPanel extends StatelessWidget {
     }
   }
 
-  Widget _tables(BuildContext context, List<Map<String, dynamic>> tables) {
+  Widget _tables(
+    BuildContext context,
+    List<Map<String, dynamic>> tables,
+    List<Map<String, dynamic>> orders,
+  ) {
+    final runningTotals = <String, double>{};
+    for (final o in orders) {
+      if (o['paymentStatus'] == 'Paid' || o['status'] == 'Cancelled') continue;
+      final tid = o['tableId'] is Map
+          ? '${o['tableId']['_id'] ?? ''}'
+          : '${o['tableId'] ?? ''}';
+      if (tid.isEmpty) continue;
+      runningTotals[tid] =
+          (runningTotals[tid] ?? 0) + ((o['total'] as num?)?.toDouble() ?? 0);
+    }
     final available = tables
         .where((table) => table['status'] == 'Available')
         .length;
@@ -3971,14 +3994,19 @@ class AdminOperationsPanel extends StatelessWidget {
                     return Wrap(
                       spacing: gap,
                       runSpacing: gap,
-                      children: tables
-                          .map(
-                            (table) => SizedBox(
-                              width: width,
-                              child: _tableVisualCard(context, table),
-                            ),
-                          )
-                          .toList(),
+                        children: tables
+                            .map(
+                              (table) => SizedBox(
+                                width: width,
+                                child: _tableVisualCard(
+                                  context,
+                                  table,
+                                  runningTotal:
+                                      runningTotals['${table['_id']}'] ?? 0,
+                                ),
+                              ),
+                            )
+                            .toList(),
                     );
                   },
                 ),
@@ -4061,209 +4089,242 @@ class AdminOperationsPanel extends StatelessWidget {
     ),
   );
 
-  Widget _tableVisualCard(BuildContext context, Map<String, dynamic> table) {
+  Widget _tableVisualCard(
+    BuildContext context,
+    Map<String, dynamic> table, {
+    double runningTotal = 0,
+  }) {
+    final id = '${table['_id'] ?? ''}';
     final name = (table['name'] ?? 'Table').toString();
     final status = (table['status'] ?? 'Available').toString();
     final qrActive = table['qrTokenActive'] != false;
     final color = _tableStatusColor(status);
     final circular = table['shape'] == 'Circle';
-    final tileBg = status == 'Occupied'
+    final hasRunningBill = runningTotal > 0;
+    final tileBg = status == 'Occupied' || hasRunningBill
         ? const Color(0xFFEFF6FF)
         : status == 'Cleaning'
         ? const Color(0xFFFEF2F2)
         : status == 'Reserved'
         ? const Color(0xFFFFFBEB)
         : Colors.white;
-    return Container(
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: tileBg,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: status == 'Available'
-              ? const Color(0xFFE5E7EB)
-              : color.withValues(alpha: 0.45),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.03),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
+    return MouseRegion(
+      cursor: onOpenTablePos != null
+          ? SystemMouseCursors.click
+          : SystemMouseCursors.basic,
+      child: GestureDetector(
+        onTap: onOpenTablePos != null && id.isNotEmpty
+            ? () => onOpenTablePos!(id)
+            : null,
+        child: Container(
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: tileBg,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: status == 'Available' && !hasRunningBill
+                  ? const Color(0xFFE5E7EB)
+                  : color.withValues(alpha: 0.45),
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.03),
+                blurRadius: 8,
+                offset: const Offset(0, 2),
+              ),
+            ],
           ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(height: 4, width: double.infinity, color: color),
-          Padding(
-            padding: const EdgeInsets.all(15),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(height: 4, width: double.infinity, color: color),
+              Padding(
+                padding: const EdgeInsets.all(15),
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Container(
-                      width: 48,
-                      height: 48,
-                      decoration: BoxDecoration(
-                        color: color.withValues(alpha: 0.10),
-                        shape: circular ? BoxShape.circle : BoxShape.rectangle,
-                        borderRadius: circular
-                            ? null
-                            : BorderRadius.circular(12),
-                        border: Border.all(
-                          color: color.withValues(alpha: 0.45),
-                          width: 1.4,
-                        ),
-                      ),
-                      child: Icon(
-                        Icons.table_restaurant_rounded,
-                        color: color,
-                        size: 24,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: GoogleFonts.dmSans(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w800,
-                              color: const Color(0xFF0F172A),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          width: 48,
+                          height: 48,
+                          decoration: BoxDecoration(
+                            color: color.withValues(alpha: 0.12),
+                            shape: circular
+                                ? BoxShape.circle
+                                : BoxShape.rectangle,
+                            borderRadius: circular
+                                ? null
+                                : BorderRadius.circular(12),
+                            border: Border.all(
+                              color: color.withValues(alpha: 0.45),
+                              width: 1.4,
                             ),
                           ),
-                          const SizedBox(height: 3),
-                          Row(
+                          child: Icon(
+                            Icons.table_restaurant_rounded,
+                            color: color,
+                            size: 24,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Icon(
-                                Icons.chair_alt_rounded,
-                                size: 13,
-                                color: Color(0xFF64748B),
-                              ),
-                              const SizedBox(width: 4),
                               Text(
-                                '${table['capacity'] ?? 4} Seater',
+                                name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: GoogleFonts.dmSans(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w500,
-                                  color: const Color(0xFF64748B),
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w800,
+                                  color: const Color(0xFF0F172A),
                                 ),
+                              ),
+                              const SizedBox(height: 3),
+                              Row(
+                                children: [
+                                  const Icon(
+                                    Icons.chair_alt_rounded,
+                                    size: 13,
+                                    color: Color(0xFF64748B),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    hasRunningBill
+                                        ? '₹${runningTotal.toStringAsFixed(0)} running'
+                                        : '${table['capacity'] ?? 4} Seater',
+                                    style: GoogleFonts.dmSans(
+                                      fontSize: 12.5,
+                                      fontWeight: hasRunningBill
+                                          ? FontWeight.w800
+                                          : FontWeight.w500,
+                                      color: hasRunningBill
+                                          ? const Color(0xFFD92D20)
+                                          : const Color(0xFF64748B),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ],
                           ),
-                        ],
-                      ),
+                        ),
+                        PopupMenuButton<String>(
+                          tooltip: 'Table actions',
+                          onSelected: (action) =>
+                              _tableAction(context, table, action),
+                          itemBuilder: (_) => const [
+                            PopupMenuItem(
+                              value: 'Available',
+                              child: Text('Mark available'),
+                            ),
+                            PopupMenuItem(
+                              value: 'Occupied',
+                              child: Text('Mark occupied'),
+                            ),
+                            PopupMenuItem(
+                              value: 'Reserved',
+                              child: Text('Mark reserved'),
+                            ),
+                            PopupMenuItem(
+                              value: 'Cleaning',
+                              child: Text('Mark cleaning'),
+                            ),
+                            PopupMenuDivider(),
+                            PopupMenuItem(
+                              value: 'edit',
+                              child: Text('Edit table'),
+                            ),
+                            PopupMenuItem(
+                              value: 'qr',
+                              child: Text('Generate new QR'),
+                            ),
+                            PopupMenuItem(
+                              value: 'toggleQr',
+                              child: Text('Activate / deactivate QR'),
+                            ),
+                            PopupMenuItem(
+                              value: 'delete',
+                              child: Text('Delete table'),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
-                    PopupMenuButton<String>(
-                      tooltip: 'Table actions',
-                      onSelected: (action) =>
-                          _tableAction(context, table, action),
-                      itemBuilder: (_) => const [
-                        PopupMenuItem(
-                          value: 'Available',
-                          child: Text('Mark available'),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(child: _tableStateChip(status, color)),
+                        const SizedBox(width: 6),
+                        _tableStateChip(
+                          qrActive ? 'QR Active' : 'QR Paused',
+                          qrActive
+                              ? const Color(0xFF16A34A)
+                              : const Color(0xFFDC2626),
                         ),
-                        PopupMenuItem(
-                          value: 'Occupied',
-                          child: Text('Mark occupied'),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: hasRunningBill
+                                  ? const Color(0xFFD92D20)
+                                  : const Color(0xFF0F172A),
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(vertical: 10),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(9),
+                              ),
+                            ),
+                            onPressed: onOpenTablePos != null && id.isNotEmpty
+                                ? () => onOpenTablePos!(id)
+                                : null,
+                            icon: Icon(
+                              hasRunningBill
+                                  ? Icons.receipt_long_rounded
+                                  : Icons.add_shopping_cart_rounded,
+                              size: 16,
+                            ),
+                            label: Text(
+                              hasRunningBill ? 'Open Bill' : 'Take Order',
+                            ),
+                          ),
                         ),
-                        PopupMenuItem(
-                          value: 'Reserved',
-                          child: Text('Mark reserved'),
-                        ),
-                        PopupMenuItem(
-                          value: 'Cleaning',
-                          child: Text('Mark cleaning'),
-                        ),
-                        PopupMenuDivider(),
-                        PopupMenuItem(value: 'edit', child: Text('Edit table')),
-                        PopupMenuItem(
-                          value: 'qr',
-                          child: Text('Generate new QR'),
-                        ),
-                        PopupMenuItem(
-                          value: 'toggleQr',
-                          child: Text('Activate / deactivate QR'),
-                        ),
-                        PopupMenuItem(
-                          value: 'delete',
-                          child: Text('Delete table'),
+                        const SizedBox(width: 8),
+                        IconButton.outlined(
+                          style: IconButton.styleFrom(
+                            side: const BorderSide(color: Color(0xFFE2E8F0)),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(9),
+                            ),
+                          ),
+                          tooltip: 'View Table QR Code',
+                          onPressed: () {
+                            final rawToken = '${table['qrToken'] ?? ''}'.trim();
+                            final token = rawToken.isNotEmpty
+                                ? rawToken
+                                : '${table['_id'] ?? table['name'] ?? ''}'
+                                      .trim();
+                            _showQr(context, name, token);
+                          },
+                          icon: const Icon(
+                            Icons.qr_code_2_rounded,
+                            color: Color(0xFF334155),
+                          ),
                         ),
                       ],
                     ),
                   ],
                 ),
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    Expanded(child: _tableStateChip(status, color)),
-                    const SizedBox(width: 6),
-                    _tableStateChip(
-                      qrActive ? 'QR Active' : 'QR Paused',
-                      qrActive
-                          ? const Color(0xFF16A34A)
-                          : const Color(0xFFDC2626),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: FilledButton.icon(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xFF0F172A),
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 10),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                        ),
-                        onPressed: () {
-                          final rawToken = '${table['qrToken'] ?? ''}'.trim();
-                          final token = rawToken.isNotEmpty
-                              ? rawToken
-                              : '${table['_id'] ?? table['name'] ?? ''}'.trim();
-                          _showQr(context, name, token);
-                        },
-                        icon: const Icon(Icons.qr_code_2_rounded, size: 17),
-                        label: const Text('View QR'),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    IconButton.outlined(
-                      style: IconButton.styleFrom(
-                        side: const BorderSide(color: Color(0xFFE2E8F0)),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                      ),
-                      tooltip: qrActive
-                          ? 'Pause QR ordering'
-                          : 'Activate QR ordering',
-                      onPressed: _writeBlocked
-                          ? null
-                          : () => _tableAction(context, table, 'toggleQr'),
-                      icon: Icon(
-                        qrActive
-                            ? Icons.pause_circle_outline_rounded
-                            : Icons.play_circle_outline_rounded,
-                        color: const Color(0xFF475569),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

@@ -19,6 +19,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   final scaffoldKey = GlobalKey<ScaffoldState>();
   int selected = 0;
   bool sidebarCollapsed = false;
+  String? activePosTableId;
   late final String role;
   late final String userName;
   late Future<List<List<Map<String, dynamic>>>> data;
@@ -306,6 +307,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 data: data,
                 reload: () => setState(() => data = _load()),
                 branchId: branchId,
+                initialPosTableId: activePosTableId,
+                onOpenTablePos: (tId) => setState(() {
+                  activePosTableId = tId;
+                  selected = 5;
+                }),
+                onBackToTables: () => setState(() => selected = 3),
               )
             : const SizedBox.shrink(),
       ),
@@ -508,6 +515,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                   data: data,
                   reload: () => setState(() => data = _load()),
                   branchId: branchId,
+                  initialPosTableId: activePosTableId,
+                  onOpenTablePos: (tId) => setState(() {
+                    activePosTableId = tId;
+                    selected = 5;
+                  }),
+                  onBackToTables: () => setState(() => selected = 3),
                 )
               : const SizedBox.shrink(),
         ),
