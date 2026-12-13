@@ -10,6 +10,11 @@ const tableSchema = new mongoose.Schema({
         type: String,
         required: [true, 'Please add a table name or number']
     },
+    section: {
+        type: String,
+        trim: true,
+        default: 'Main Hall'
+    },
     capacity: {
         type: Number,
         required: [true, 'Please specify table seating capacity']

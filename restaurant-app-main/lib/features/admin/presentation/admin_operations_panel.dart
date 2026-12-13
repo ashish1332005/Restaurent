@@ -4271,7 +4271,7 @@ class AdminOperationsPanel extends StatelessWidget {
                           if (v == 'pos' && onOpenTablePos != null) {
                             onOpenTablePos!(tid);
                           } else if (v == 'qr') {
-                            _tableQr(context, table);
+                            _openTableQr(context, table);
                           } else if (v == 'shift') {
                             _transferTableDialog(context, table, allTables);
                           } else if (v == 'edit') {
@@ -4376,7 +4376,7 @@ class AdminOperationsPanel extends StatelessWidget {
                         tooltip: 'Show Table QR',
                         icon: Icons.qr_code_2_rounded,
                         color: const Color(0xFF6B7280),
-                        onTap: () => _tableQr(context, table),
+                        onTap: () => _openTableQr(context, table),
                       ),
                   ],
                 ),
@@ -5015,6 +5015,14 @@ class AdminOperationsPanel extends StatelessWidget {
     if (action == 'delete') await _deleteTable(context, table);
   }
 
+  Future<void> _openTableQr(BuildContext context, Map<String, dynamic> table) {
+    final rawToken = '${table['qrToken'] ?? ''}'.trim();
+    final token = rawToken.isNotEmpty
+        ? rawToken
+        : '${table['_id'] ?? table['name'] ?? ''}'.trim();
+    return _showQr(context, '${table['name'] ?? 'Table'}', token);
+  }
+
   Future<void> _editTable(
     BuildContext context, {
     Map<String, dynamic>? table,
@@ -5022,6 +5030,11 @@ class AdminOperationsPanel extends StatelessWidget {
     if (branchId == null) return;
     final name = TextEditingController(text: '${table?['name'] ?? ''}');
     final capacity = TextEditingController(text: '${table?['capacity'] ?? 4}');
+    final section = TextEditingController(
+      text: '${table?['section'] ?? ''}'.trim().isEmpty
+          ? 'Main Hall'
+          : '${table?['section']}'.trim(),
+    );
     var shape = '${table?['shape'] ?? 'Rectangle'}';
     final saved = await showDialog<bool>(
       context: context,
@@ -5034,49 +5047,84 @@ class AdminOperationsPanel extends StatelessWidget {
           title: Text(table == null ? 'Add table' : 'Edit table'),
           content: SizedBox(
             width: 420,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: name,
-                  decoration: const InputDecoration(
-                    labelText: 'Table name / number *',
-                    hintText: 'e.g. Table 1 or T-01',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: capacity,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'Capacity (Seats) *',
-                    hintText: '4',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                HeadlessSelectField<String>(
-                  label: 'Table Shape',
-                  prefixIcon: Icons.crop_din_rounded,
-                  value: shape,
-                  items: const [
-                    HeadlessSelectItem(
-                      value: 'Rectangle',
-                      label: 'Rectangle (Standard 4-6 Seats)',
-                      icon: Icons.crop_landscape_rounded,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextField(
+                    controller: name,
+                    decoration: const InputDecoration(
+                      labelText: 'Table name / number *',
+                      hintText: 'e.g. Table 1 or AC-01',
+                      border: OutlineInputBorder(),
                     ),
-                    HeadlessSelectItem(
-                      value: 'Circle',
-                      label: 'Round Table (Family / Banquet)',
-                      icon: Icons.circle_outlined,
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: section,
+                    onChanged: (_) => setDialogState(() {}),
+                    decoration: const InputDecoration(
+                      labelText: 'Area / Section',
+                      hintText: 'Main Hall, AC Room, Terrace...',
+                      border: OutlineInputBorder(),
                     ),
-                  ],
-                  onChanged: (value) {
-                    setDialogState(() => shape = value ?? 'Rectangle');
-                  },
-                ),
-              ],
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: const [
+                      'Main Hall',
+                      'AC Room',
+                      'Terrace',
+                      'Family Room',
+                      'Garden',
+                    ].map((area) {
+                      final selected = section.text.trim() == area;
+                      return ChoiceChip(
+                        label: Text(area, style: const TextStyle(fontSize: 11.5)),
+                        selected: selected,
+                        visualDensity: VisualDensity.compact,
+                        onSelected: (_) => setDialogState(() {
+                          section.text = area;
+                        }),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: capacity,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Capacity (Seats) *',
+                      hintText: '4',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  HeadlessSelectField<String>(
+                    label: 'Table Shape',
+                    prefixIcon: Icons.crop_din_rounded,
+                    value: shape,
+                    items: const [
+                      HeadlessSelectItem(
+                        value: 'Rectangle',
+                        label: 'Rectangle (Standard 4-6 Seats)',
+                        icon: Icons.crop_landscape_rounded,
+                      ),
+                      HeadlessSelectItem(
+                        value: 'Circle',
+                        label: 'Round Table (Family / Banquet)',
+                        icon: Icons.circle_outlined,
+                      ),
+                    ],
+                    onChanged: (value) {
+                      setDialogState(() => shape = value ?? 'Rectangle');
+                    },
+                  ),
+                ],
+              ),
             ),
           ),
           actions: [
@@ -5094,6 +5142,9 @@ class AdminOperationsPanel extends StatelessWidget {
     );
     if (saved != true) return;
     final seats = int.tryParse(capacity.text);
+    final areaName = section.text.trim().isEmpty
+        ? 'Main Hall'
+        : section.text.trim();
     if (name.text.trim().isEmpty || seats == null || seats < 1) {
       if (context.mounted)
         _message(context, 'Enter a valid table name and capacity.');
@@ -5104,6 +5155,7 @@ class AdminOperationsPanel extends StatelessWidget {
         final created = await RestaurantApi.createTable({
           'branchId': branchId,
           'name': name.text.trim(),
+          'section': areaName,
           'capacity': seats,
           'shape': shape,
         });
@@ -5116,6 +5168,7 @@ class AdminOperationsPanel extends StatelessWidget {
       } else {
         await RestaurantApi.updateTable('${table['_id']}', {
           'name': name.text.trim(),
+          'section': areaName,
           'capacity': seats,
           'shape': shape,
         });

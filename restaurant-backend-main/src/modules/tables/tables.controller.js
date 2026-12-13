@@ -15,6 +15,7 @@ exports.createTable = async (req, res, next) => {
         const table = await Table.create({
             branchId,
             name: req.body.name,
+            section: String(req.body.section || '').trim() || 'Main Hall',
             capacity: req.body.capacity,
             positionX: req.body.positionX,
             positionY: req.body.positionY,
@@ -107,7 +108,7 @@ exports.updateTable = async (req, res, next) => {
         if (!table) return res.status(404).json({ success: false, message: 'Table not found' });
         await assertBranchAccess(req.user, table.branchId);
         const updates = {};
-        for (const key of ['name', 'capacity', 'positionX', 'positionY', 'width', 'height', 'shape']) if (req.body[key] !== undefined) updates[key] = req.body[key];
+        for (const key of ['name', 'section', 'capacity', 'positionX', 'positionY', 'width', 'height', 'shape']) if (req.body[key] !== undefined) updates[key] = req.body[key];
         const updated = await Table.findByIdAndUpdate(table._id, updates, { new: true, runValidators: true });
         res.status(200).json({ success: true, data: updated });
     } catch (error) { next(error); }
