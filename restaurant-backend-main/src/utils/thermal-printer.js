@@ -142,19 +142,25 @@ const generateBillReceipt = (order, invoice = {}, branch = {}, restaurant = {}, 
         }
     });
 
+    const totalQty = (order.items || []).reduce((s, it) => s + Number(it.quantity || 1), 0);
     lines.push(divider('-', width));
+    lines.push(`Total Qty: ${totalQty}`);
 
     const addSummaryLine = (label, val) => {
         const valStr = `INR ${Number(val || 0).toFixed(2)}`;
         lines.push(padRight(label, width - valStr.length) + valStr);
     };
 
+    const cgst = Math.round((Number(order.tax || 0) / 2) * 100) / 100;
+    const sgst = Math.round((Number(order.tax || 0) - cgst) * 100) / 100;
+
     addSummaryLine('Sub Total:', order.subTotal);
     if (order.discount > 0) {
         addSummaryLine(`Discount${order.couponCode ? ` (${order.couponCode})` : ''}:`, -order.discount);
     }
     if (order.tax > 0) {
-        addSummaryLine('Taxes (GST):', order.tax);
+        addSummaryLine('CGST:', cgst);
+        addSummaryLine('SGST:', sgst);
     }
 
     lines.push(divider('=', width));
@@ -182,14 +188,19 @@ const generateBillReceipt = (order, invoice = {}, branch = {}, restaurant = {}, 
         type: 'FINAL_BILL',
         orderId: order._id,
         invoiceId: invoice?._id,
+        restaurantName: restName,
         table: order.tableId?.name || order.orderType,
         subTotal: order.subTotal,
         tax: order.tax,
+        cgst,
+        sgst,
         discount: order.discount,
         couponCode: order.couponCode,
         grandTotal: order.total,
         paymentStatus: order.paymentStatus,
         paymentMethod,
+        upiId: branch?.upiId || '',
+        upiQrImageUrl: branch?.upiQrImageUrl || '',
         upiString,
         rawText: lines.join('\n')
     };

@@ -39,6 +39,8 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
   final customerName = TextEditingController();
   final customerPhone = TextEditingController();
   String? tableId;
+  String orderType = 'Dine-In';
+  bool complimentary = false;
   bool busy = false;
   String selectedCategory = 'all';
   bool vegOnly = false;
@@ -60,9 +62,20 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
 
   void _syncInitialTable(String? id) {
     if (id == null || id.isEmpty) return;
+    if (id == '__delivery__') {
+      tableId = null;
+      orderType = 'Delivery';
+      return;
+    }
+    if (id == '__pickup__') {
+      tableId = null;
+      orderType = 'Takeaway';
+      return;
+    }
     final exists = widget.tables.any((t) => '${t['_id']}' == id);
     if (!exists) return;
     tableId = id;
+    orderType = 'Dine-In';
     final running = _runningOrdersForTable(id);
     if (running.isNotEmpty) {
       final first = running.first;
@@ -144,8 +157,18 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
         return;
       }
       if (kIsWeb) {
+        final qrImgUrl = '${data['upiQrImageUrl'] ?? ''}'.trim();
+        final upiStr = '${data['upiString'] ?? ''}'.trim();
+        final qrSrc = qrImgUrl.isNotEmpty
+            ? qrImgUrl
+            : (upiStr.isNotEmpty
+                ? 'https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${Uri.encodeComponent(upiStr)}'
+                : '');
+        final qrBlock = (!isKot && qrSrc.isNotEmpty)
+            ? '<div class="center" style="margin-top:8px;"><img src="$qrSrc" style="width:130px;height:130px;object-fit:contain;" /><div class="muted" style="margin-top:4px;">Scan to Pay via UPI / PhonePe</div></div>'
+            : '';
         final html =
-            '<div class="receipt"><pre style="margin:0;font-size:11px;line-height:1.35;white-space:pre-wrap;font-family:monospace;">${_escapeHtml(rawText)}</pre></div>';
+            '<div class="receipt"><pre style="margin:0;font-size:11px;line-height:1.35;white-space:pre-wrap;font-family:monospace;">${_escapeHtml(rawText)}</pre>$qrBlock</div>';
         await printReceiptHtml(
           html,
           title: isKot ? 'KOT Slip' : 'Thermal Bill',
@@ -473,10 +496,12 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
             100),
   );
   double get manualDiscount => double.tryParse(discount.text) ?? 0;
-  double get total => (subtotal + tax - itemDiscount - manualDiscount).clamp(
-    0,
-    double.infinity,
-  );
+  double get total => complimentary
+      ? 0
+      : (subtotal + tax - itemDiscount - manualDiscount).clamp(
+          0,
+          double.infinity,
+        );
 
   @override
   Widget build(BuildContext context) {
@@ -646,14 +671,35 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
         if (catName != selectedCategory) return false;
       }
       if (query.isEmpty) return true;
-      return [
-        item['name'],
-        item['nameHi'],
-        item['categoryId'] is Map ? item['categoryId']['name'] : '',
-      ].join(' ').toLowerCase().contains(query);
+      final nameStr = '${item['name'] ?? ''}'.toLowerCase();
+      final initials = nameStr
+          .split(RegExp(r'\s+'))
+          .where((w) => w.isNotEmpty)
+          .map((w) => w[0])
+          .join();
+      return initials.startsWith(query) ||
+          [
+            item['name'],
+            item['nameHi'],
+            item['categoryId'] is Map ? item['categoryId']['name'] : '',
+          ].join(' ').toLowerCase().contains(query);
     }).toList();
 
-    return Row(
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.f2): () {
+          if (!busy && cart.isNotEmpty) _submit(false);
+        },
+        const SingleActivator(LogicalKeyboardKey.f4): () {
+          if (!busy && cart.isNotEmpty) _submit(true, autoPrintBill: true);
+        },
+        const SingleActivator(LogicalKeyboardKey.f8): () {
+          if (!busy && cart.isNotEmpty) _holdCurrentCart();
+        },
+      },
+      child: Focus(
+        autofocus: false,
+        child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         // Pane 1: Petpooja Vertical Category Rail
@@ -797,8 +843,10 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
         ),
         const SizedBox(width: 12),
         // Pane 3: Live Bill / KOT Terminal
-        SizedBox(width: 390, child: checkout),
+        SizedBox(width: 400, child: checkout),
       ],
+    ),
+    ),
     );
   }
 
@@ -1355,34 +1403,96 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
               ),
             ),
           ],
-        const SizedBox(height: 14),
-        HeadlessSelectField<String?>(
-          label: 'Order type / table',
-          prefixIcon: Icons.table_restaurant_rounded,
-          value: tableId,
-          items: [
-            const HeadlessSelectItem(
-              value: null,
-              label: 'Takeaway / Parcel',
-              subtitle: 'Counter takeaway without table seating',
-              icon: Icons.takeout_dining_rounded,
-            ),
-            ...widget.tables
-                .where((table) => table['status'] != 'Cleaning')
-                .map(
-                  (table) => HeadlessSelectItem(
-                    value: '${table['_id']}',
-                    label: '${table['name'] ?? 'Table'} (${table['status'] ?? 'Available'})',
-                    subtitle: 'Capacity: ${table['capacity'] ?? 4} Seats',
-                    icon: Icons.table_restaurant_rounded,
-                    iconColor: table['status'] == 'Occupied'
-                        ? const Color(0xFFEA580C)
-                        : const Color(0xFF16A34A),
+        const SizedBox(height: 12),
+        // Petpooja Order-Type Top Tabs: Dine In | Delivery | Pick Up
+        Container(
+          decoration: BoxDecoration(
+            color: const Color(0xFFF3F4F6),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          padding: const EdgeInsets.all(3),
+          child: Row(
+            children: [
+              for (final entry in const [
+                ('Dine-In', 'Dine In', Icons.table_restaurant_rounded),
+                ('Delivery', 'Delivery', Icons.delivery_dining_rounded),
+                ('Takeaway', 'Pick Up', Icons.shopping_bag_outlined),
+              ])
+                Expanded(
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(6),
+                    onTap: () => setState(() {
+                      orderType = entry.$1;
+                      if (orderType != 'Dine-In') tableId = null;
+                    }),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      decoration: BoxDecoration(
+                        color: orderType == entry.$1
+                            ? const Color(0xFFD92D20)
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            entry.$3,
+                            size: 14,
+                            color: orderType == entry.$1
+                                ? Colors.white
+                                : const Color(0xFF4B5563),
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            entry.$2,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                              color: orderType == entry.$1
+                                  ? Colors.white
+                                  : const Color(0xFF374151),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
-          ],
-          onChanged: (value) => setState(() => tableId = value),
+            ],
+          ),
         ),
+        if (orderType == 'Dine-In') ...[
+          const SizedBox(height: 10),
+          HeadlessSelectField<String?>(
+            label: 'Select Table',
+            prefixIcon: Icons.table_restaurant_rounded,
+            value: tableId,
+            items: [
+              const HeadlessSelectItem(
+                value: null,
+                label: 'No Table (Quick Counter)',
+                subtitle: 'Counter order without table seating',
+                icon: Icons.takeout_dining_rounded,
+              ),
+              ...widget.tables
+                  .where((table) => table['status'] != 'Cleaning')
+                  .map(
+                    (table) => HeadlessSelectItem(
+                      value: '${table['_id']}',
+                      label:
+                          '${table['name'] ?? 'Table'} (${table['status'] ?? 'Available'})',
+                      subtitle: 'Capacity: ${table['capacity'] ?? 4} Seats',
+                      icon: Icons.table_restaurant_rounded,
+                      iconColor: table['status'] == 'Occupied'
+                          ? const Color(0xFFEA580C)
+                          : const Color(0xFF16A34A),
+                    ),
+                  ),
+            ],
+            onChanged: (value) => setState(() => tableId = value),
+          ),
+        ],
         const SizedBox(height: 12),
         TextField(
           controller: customerName,
@@ -1455,49 +1565,155 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
                   : const Text('Send Order to Kitchen (KOT)'),
             ),
           )
-        else
+        else ...[
           Row(
             children: [
-              Expanded(
-                child: OutlinedButton(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: const Color(0xFF0F172A),
-                    side: const BorderSide(color: Color(0xFF0D7A57)),
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  onPressed: busy || cart.isEmpty ? null : () => _submit(false),
-                  child: const Text('Send Order (KOT)'),
-                ),
+              Checkbox(
+                value: complimentary,
+                visualDensity: VisualDensity.compact,
+                activeColor: const Color(0xFFD92D20),
+                onChanged: (v) => setState(() => complimentary = v ?? false),
               ),
-              const SizedBox(width: 10),
+              const Text(
+                'Complimentary (₹0)',
+                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+              ),
+              const Spacer(),
+              const Text(
+                'F2: KOT · F4: Print · F8: Hold',
+                style: TextStyle(fontSize: 10.5, color: Color(0xFF6B7280)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          // Petpooja Row 1 (Red): Save | Save & Print | Save & eBill
+          Row(
+            children: [
               Expanded(
                 child: FilledButton(
                   style: FilledButton.styleFrom(
                     backgroundColor: const Color(0xFFD92D20),
                     foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 4),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(7),
                     ),
                   ),
-                  onPressed: busy || cart.isEmpty ? null : () => _submit(true),
-                  child: busy
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: HospitalityColors.surface,
-                          ),
-                        )
-                      : const Text('Save & Pay'),
+                  onPressed: busy || cart.isEmpty
+                      ? null
+                      : () => _submit(true),
+                  child: const Text(
+                    'Save',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFFB42318),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 4),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(7),
+                    ),
+                  ),
+                  onPressed: busy || cart.isEmpty
+                      ? null
+                      : () => _submit(true, autoPrintBill: true),
+                  child: const Text(
+                    'Save & Print',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFF15803D),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 4),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(7),
+                    ),
+                  ),
+                  onPressed: busy || cart.isEmpty
+                      ? null
+                      : () => _submit(true, autoWhatsApp: true),
+                  child: const Text(
+                    'Save & eBill',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+                  ),
                 ),
               ),
             ],
           ),
+          const SizedBox(height: 6),
+          // Petpooja Row 2 (Dark Charcoal): KOT | KOT & Print | Hold
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFF1F2937),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 4),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(7),
+                    ),
+                  ),
+                  onPressed: busy || cart.isEmpty
+                      ? null
+                      : () => _submit(false),
+                  child: const Text(
+                    'KOT',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFF374151),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 4),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(7),
+                    ),
+                  ),
+                  onPressed: busy || cart.isEmpty
+                      ? null
+                      : () => _submit(false, autoPrintKot: true),
+                  child: const Text(
+                    'KOT & Print',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: const Color(0xFF1F2937),
+                    side: const BorderSide(color: Color(0xFFD1D5DB)),
+                    padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 4),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(7),
+                    ),
+                  ),
+                  onPressed: busy || cart.isEmpty ? null : _holdCurrentCart,
+                  child: const Text(
+                    'Hold',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
       ],
     ),
   );
@@ -1679,10 +1895,15 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
     });
   }
 
-  Future<void> _submit(bool pay) async {
+  Future<void> _submit(
+    bool pay, {
+    bool autoPrintBill = false,
+    bool autoPrintKot = false,
+    bool autoWhatsApp = false,
+  }) async {
     if (widget.branchId == null) return;
     Map<String, dynamic>? payment;
-    if (pay) {
+    if (pay && !complimentary) {
       payment = await _paymentDialog();
       if (payment == null) return;
     }
@@ -1690,7 +1911,9 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
     try {
       final order = await RestaurantApi.createOrder({
         'branchId': widget.branchId,
-        'tableId': tableId,
+        'tableId': orderType == 'Dine-In' ? tableId : null,
+        'orderType': orderType,
+        'complimentary': complimentary,
         'customerName': customerName.text.trim(),
         'customerPhone': customerPhone.text.trim(),
         'manualDiscount': manualDiscount,
@@ -1705,18 +1928,33 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
             )
             .toList(),
       });
+      final orderId = '${order['_id'] ?? ''}';
       Map<String, dynamic>? bill;
-      if (pay) {
-        bill = await RestaurantApi.createBill('${order['_id'] ?? ''}', payment!);
+      if (pay && !complimentary && payment != null) {
+        bill = await RestaurantApi.createBill(orderId, payment);
       }
       if (!mounted) return;
-      if (pay && bill != null) {
-        await _showReceipt(order, bill, payment!);
+      if (autoPrintKot && orderId.isNotEmpty) {
+        await _printOrderReceipt(orderId, isKot: true);
+      }
+      if (autoPrintBill && orderId.isNotEmpty) {
+        await _printOrderReceipt(orderId, isKot: false);
+      }
+      if (autoWhatsApp && orderId.isNotEmpty) {
+        await _sendWhatsAppBill(orderId);
+      }
+      if (pay && !autoPrintBill && !autoWhatsApp && (bill != null || complimentary)) {
+        await _showReceipt(
+          order,
+          bill ?? {'total': 0},
+          payment ?? {'paymentMethod': 'Complimentary'},
+        );
       }
       if (!mounted) return;
       setState(() {
         cart.clear();
         discount.text = '0';
+        complimentary = false;
         customerName.clear();
         customerPhone.clear();
         tableId = null;
@@ -1724,7 +1962,11 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
       widget.reload();
       if (!mounted) return;
       _message(
-        pay ? 'Order paid and sent to kitchen.' : 'Order sent to kitchen.',
+        pay
+            ? (complimentary
+                ? 'Complimentary order saved.'
+                : 'Bill saved & sent to kitchen.')
+            : 'KOT sent to kitchen.',
       );
     } catch (error) {
       if (mounted) _message(RestaurantApi.messageFor(error));

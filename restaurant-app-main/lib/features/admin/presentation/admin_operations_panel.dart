@@ -3849,6 +3849,10 @@ class AdminOperationsPanel extends StatelessWidget {
     List<Map<String, dynamic>> orders,
   ) {
     final runningTotals = <String, double>{};
+    final runningOrdersByTable = <String, List<Map<String, dynamic>>>{};
+    final oldestOrderTimeByTable = <String, DateTime>{};
+    final billRequestedTables = <String>{};
+
     for (final o in orders) {
       if (o['paymentStatus'] == 'Paid' || o['status'] == 'Cancelled') continue;
       final tid = o['tableId'] is Map
@@ -3857,7 +3861,19 @@ class AdminOperationsPanel extends StatelessWidget {
       if (tid.isEmpty) continue;
       runningTotals[tid] =
           (runningTotals[tid] ?? 0) + ((o['total'] as num?)?.toDouble() ?? 0);
+      runningOrdersByTable.putIfAbsent(tid, () => []).add(o);
+      if (o['status'] == 'Bill Requested' || o['status'] == 'Served') {
+        billRequestedTables.add(tid);
+      }
+      final created = DateTime.tryParse('${o['createdAt'] ?? ''}')?.toLocal();
+      if (created != null) {
+        final prev = oldestOrderTimeByTable[tid];
+        if (prev == null || created.isBefore(prev)) {
+          oldestOrderTimeByTable[tid] = created;
+        }
+      }
     }
+
     final available = tables
         .where((table) => table['status'] == 'Available')
         .length;
@@ -3868,6 +3884,15 @@ class AdminOperationsPanel extends StatelessWidget {
         .where((table) => table['status'] == 'Cleaning')
         .length;
     final isWide = MediaQuery.sizeOf(context).width >= 900;
+
+    // Group tables by section/area (Petpooja-style: AC, Terrace, Main Hall, etc.)
+    final sections = <String, List<Map<String, dynamic>>>{};
+    for (final t in tables) {
+      final sec = '${t['section'] ?? ''}'.trim();
+      final key = sec.isEmpty ? 'Main Hall' : sec;
+      sections.putIfAbsent(key, () => []).add(t);
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -3883,121 +3908,148 @@ class AdminOperationsPanel extends StatelessWidget {
           ),
         Padding(
           padding: EdgeInsets.fromLTRB(
-            isWide ? 0 : 18,
             isWide ? 0 : 14,
-            isWide ? 0 : 18,
+            isWide ? 0 : 12,
+            isWide ? 0 : 14,
             28,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (isWide) ...[
-                Row(
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFE5E7EB)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Tables & Floor Plan',
-                            style: GoogleFonts.dmSans(
-                              fontSize: 24,
-                              fontWeight: FontWeight.w800,
-                              color: const Color(0xFF0F172A),
-                              letterSpacing: -0.4,
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          'Table View',
+                          style: GoogleFonts.dmSans(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            color: const Color(0xFF111827),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: const Color(0xFFD92D20),
+                            foregroundColor: Colors.white,
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(7),
                             ),
                           ),
-                          const SizedBox(height: 3),
-                          Text(
-                            'Manage dining tables, live occupancy, and instant table QR codes.',
-                            style: GoogleFonts.dmSans(
-                              fontSize: 13.5,
-                              color: const Color(0xFF64748B),
+                          onPressed: _writeBlocked
+                              ? null
+                              : () => _editTable(context),
+                          icon: const Icon(Icons.add_rounded, size: 16),
+                          label: const Text(
+                            'Add Table',
+                            style: TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                        if (onOpenTablePos != null) ...[
+                          FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: const Color(0xFFB42318),
+                              foregroundColor: Colors.white,
+                              visualDensity: VisualDensity.compact,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 10,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(7),
+                              ),
+                            ),
+                            onPressed: () => onOpenTablePos!('__delivery__'),
+                            icon: const Icon(
+                              Icons.delivery_dining_rounded,
+                              size: 16,
+                            ),
+                            label: const Text(
+                              'Delivery',
+                              style: TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                          FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: const Color(0xFF1F2937),
+                              foregroundColor: Colors.white,
+                              visualDensity: VisualDensity.compact,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 10,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(7),
+                              ),
+                            ),
+                            onPressed: () => onOpenTablePos!('__pickup__'),
+                            icon: const Icon(
+                              Icons.shopping_bag_outlined,
+                              size: 16,
+                            ),
+                            label: const Text(
+                              'Pick Up',
+                              style: TextStyle(fontWeight: FontWeight.w700),
                             ),
                           ),
                         ],
-                      ),
+                      ],
                     ),
-                    FilledButton.icon(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xFFD92D20),
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 12,
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 16,
+                      runSpacing: 6,
+                      children: [
+                        _tableLegendDot(
+                          'Blank Table ($available)',
+                          const Color(0xFFE5E7EB),
+                          const Color(0xFF6B7280),
                         ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
+                        _tableLegendDot(
+                          'Running Table ($occupied)',
+                          const Color(0xFFFDE047),
+                          const Color(0xFF854D0E),
                         ),
-                      ),
-                      onPressed: _writeBlocked
-                          ? null
-                          : () => _editTable(context),
-                      icon: const Icon(Icons.add_rounded, size: 18),
-                      label: const Text('Add Table'),
+                        _tableLegendDot(
+                          'Bill / Ready (${billRequestedTables.length})',
+                          const Color(0xFF86EFAC),
+                          const Color(0xFF166534),
+                        ),
+                        _tableLegendDot(
+                          'Cleaning ($cleaning)',
+                          const Color(0xFFBFDBFE),
+                          const Color(0xFF1E40AF),
+                        ),
+                      ],
                     ),
                   ],
                 ),
-                const SizedBox(height: 18),
-                LayoutBuilder(
-                  builder: (_, c) {
-                    const gap = 14.0;
-                    final w = (c.maxWidth - gap * 3) / 4;
-                    return Wrap(
-                      spacing: gap,
-                      runSpacing: gap,
-                      children: [
-                        _tableSummaryCard(
-                          w,
-                          'Total Tables',
-                          '${tables.length}',
-                          Icons.grid_view_rounded,
-                          const Color(0xFF0F172A),
-                        ),
-                        _tableSummaryCard(
-                          w,
-                          'Available',
-                          '$available',
-                          Icons.check_circle_outline_rounded,
-                          const Color(0xFF16A34A),
-                        ),
-                        _tableSummaryCard(
-                          w,
-                          'Occupied',
-                          '$occupied',
-                          Icons.people_outline_rounded,
-                          const Color(0xFF2563EB),
-                        ),
-                        _tableSummaryCard(
-                          w,
-                          'Cleaning',
-                          '$cleaning',
-                          Icons.cleaning_services_outlined,
-                          const Color(0xFFDC2626),
-                        ),
-                      ],
-                    );
-                  },
-                ),
-                const SizedBox(height: 18),
-              ] else ...[
-                if (_writeBlocked) _writeNotice(context),
+              ),
+              if (_writeBlocked) ...[
                 const SizedBox(height: 12),
-                FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFF0F172A),
-                    foregroundColor: Colors.white,
-                  ),
-                  onPressed: _writeBlocked ? null : () => _editTable(context),
-                  icon: const Icon(Icons.add_rounded),
-                  label: const Text('Add table'),
-                ),
-                const SizedBox(height: 14),
-              ],
-              if (isWide && _writeBlocked) ...[
                 _writeNotice(context),
-                const SizedBox(height: 14),
               ],
+              const SizedBox(height: 16),
               if (tables.isEmpty)
                 Container(
                   width: double.infinity,
@@ -4017,7 +4069,7 @@ class AdminOperationsPanel extends StatelessWidget {
                       const Icon(
                         Icons.table_restaurant_outlined,
                         size: 38,
-                        color: HospitalityColors.saffron,
+                        color: Color(0xFFD92D20),
                       ),
                       const SizedBox(height: 10),
                       Text(
@@ -4033,43 +4085,477 @@ class AdminOperationsPanel extends StatelessWidget {
                   ),
                 )
               else
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final columns = constraints.maxWidth >= 1080
-                        ? 4
-                        : constraints.maxWidth >= 760
-                        ? 3
-                        : constraints.maxWidth >= 500
-                        ? 2
-                        : 1;
-                    final gap = 12.0;
-                    final width =
-                        (constraints.maxWidth - gap * (columns - 1)) / columns;
-                    return Wrap(
-                      spacing: gap,
-                      runSpacing: gap,
-                        children: tables
-                            .map(
-                              (table) => SizedBox(
-                                width: width,
-                                child: _tableVisualCard(
-                                  context,
-                                  table,
-                                  allTables: tables,
-                                  runningTotal:
-                                      runningTotals['${table['_id']}'] ?? 0,
-                                ),
-                              ),
-                            )
-                            .toList(),
-                    );
-                  },
-                ),
+                for (final entry in sections.entries) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10, top: 4),
+                    child: Row(
+                      children: [
+                        Text(
+                          entry.key,
+                          style: GoogleFonts.dmSans(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            color: const Color(0xFF374151),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF3F4F6),
+                            borderRadius: BorderRadius.circular(99),
+                          ),
+                          child: Text(
+                            '${entry.value.length}',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF6B7280),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        const Expanded(
+                          child: Divider(color: Color(0xFFE5E7EB), height: 1),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    children: entry.value.map((table) {
+                      final tid = '${table['_id'] ?? ''}';
+                      return _petpoojaTableTile(
+                        context,
+                        table,
+                        allTables: tables,
+                        runningTotal: runningTotals[tid] ?? 0,
+                        runningOrders: runningOrdersByTable[tid] ?? const [],
+                        oldestOrderAt: oldestOrderTimeByTable[tid],
+                        isBillReady: billRequestedTables.contains(tid),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 18),
+                ],
             ],
           ),
         ),
       ],
     );
+  }
+
+  Widget _tableLegendDot(String label, Color dotColor, Color textColor) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Container(
+        width: 11,
+        height: 11,
+        decoration: BoxDecoration(
+          color: dotColor,
+          shape: BoxShape.circle,
+          border: Border.all(color: textColor.withValues(alpha: .35)),
+        ),
+      ),
+      const SizedBox(width: 5),
+      Text(
+        label,
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: const Color(0xFF4B5563),
+        ),
+      ),
+    ],
+  );
+
+  Widget _petpoojaTableTile(
+    BuildContext context,
+    Map<String, dynamic> table, {
+    required List<Map<String, dynamic>> allTables,
+    required double runningTotal,
+    required List<Map<String, dynamic>> runningOrders,
+    required DateTime? oldestOrderAt,
+    required bool isBillReady,
+  }) {
+    final tid = '${table['_id'] ?? ''}';
+    final name = '${table['name'] ?? 'Table'}';
+    final status = '${table['status'] ?? 'Available'}';
+    final isRunning = runningOrders.isNotEmpty || status == 'Occupied';
+    final isCleaning = !isRunning && status == 'Cleaning';
+    final elapsedMins = oldestOrderAt != null
+        ? DateTime.now().difference(oldestOrderAt).inMinutes.clamp(0, 999)
+        : 0;
+
+    final Color bgColor;
+    final Color borderColor;
+    final Color titleColor;
+    if (isRunning && isBillReady) {
+      bgColor = const Color(0xFFDCFCE7);
+      borderColor = const Color(0xFF4ADE80);
+      titleColor = const Color(0xFF14532D);
+    } else if (isRunning) {
+      bgColor = const Color(0xFFFEF08A);
+      borderColor = const Color(0xFFEAB308);
+      titleColor = const Color(0xFF713F12);
+    } else if (isCleaning) {
+      bgColor = const Color(0xFFDBEAFE);
+      borderColor = const Color(0xFF60A5FA);
+      titleColor = const Color(0xFF1E3A8A);
+    } else {
+      bgColor = const Color(0xFFF3F4F6);
+      borderColor = const Color(0xFFD1D5DB);
+      titleColor = const Color(0xFF374151);
+    }
+
+    return SizedBox(
+      width: 132,
+      height: 102,
+      child: Material(
+        color: bgColor,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+          side: BorderSide(color: borderColor, width: isRunning ? 1.4 : 1),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: () {
+            if (isCleaning) {
+              _tableStatus(context, table, 'Available');
+            } else if (onOpenTablePos != null) {
+              onOpenTablePos!(tid);
+            }
+          },
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(8, 6, 6, 6),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Row(
+                  children: [
+                    if (isRunning)
+                      Text(
+                        '${elapsedMins}m',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w800,
+                          color: titleColor,
+                        ),
+                      )
+                    else
+                      Text(
+                        '${table['capacity'] ?? 4}p',
+                        style: const TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF6B7280),
+                        ),
+                      ),
+                    const Spacer(),
+                    SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: PopupMenuButton<String>(
+                        padding: EdgeInsets.zero,
+                        iconSize: 16,
+                        icon: Icon(
+                          Icons.more_vert_rounded,
+                          size: 15,
+                          color: titleColor.withValues(alpha: .75),
+                        ),
+                        onSelected: (v) {
+                          if (v == 'pos' && onOpenTablePos != null) {
+                            onOpenTablePos!(tid);
+                          } else if (v == 'qr') {
+                            _tableQr(context, table);
+                          } else if (v == 'shift') {
+                            _transferTableDialog(context, table, allTables);
+                          } else if (v == 'edit') {
+                            _editTable(context, table: table);
+                          } else if (v == 'available') {
+                            _tableStatus(context, table, 'Available');
+                          } else if (v == 'cleaning') {
+                            _tableStatus(context, table, 'Cleaning');
+                          }
+                        },
+                        itemBuilder: (_) => [
+                          const PopupMenuItem(
+                            value: 'pos',
+                            child: Text('Open in POS'),
+                          ),
+                          const PopupMenuItem(
+                            value: 'qr',
+                            child: Text('Table QR Code'),
+                          ),
+                          if (isRunning)
+                            const PopupMenuItem(
+                              value: 'shift',
+                              child: Text('Shift Table'),
+                            ),
+                          const PopupMenuItem(
+                            value: 'available',
+                            child: Text('Mark Available'),
+                          ),
+                          const PopupMenuItem(
+                            value: 'cleaning',
+                            child: Text('Mark Cleaning'),
+                          ),
+                          const PopupMenuItem(
+                            value: 'edit',
+                            child: Text('Edit Table'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                Column(
+                  children: [
+                    Text(
+                      name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.dmSans(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w900,
+                        color: titleColor,
+                      ),
+                    ),
+                    if (isRunning && runningTotal > 0)
+                      Text(
+                        '₹${runningTotal.toStringAsFixed(0)}',
+                        style: GoogleFonts.dmSans(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w800,
+                          color: titleColor,
+                        ),
+                      )
+                    else if (isCleaning)
+                      Text(
+                        'Tap to clean',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          color: titleColor,
+                        ),
+                      ),
+                  ],
+                ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    if (isRunning && runningOrders.isNotEmpty) ...[
+                      _miniTileIcon(
+                        tooltip: 'Print Bill',
+                        icon: Icons.print_rounded,
+                        color: titleColor,
+                        onTap: () => _printOrderSlip(
+                          context,
+                          '${runningOrders.last['_id'] ?? ''}',
+                          isKot: false,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      _miniTileIcon(
+                        tooltip: 'Settle & Free Table',
+                        icon: Icons.currency_rupee_rounded,
+                        color: const Color(0xFFD92D20),
+                        onTap: () => _quickSettleFromTable(
+                          context,
+                          table,
+                          runningOrders,
+                          runningTotal,
+                        ),
+                      ),
+                    ] else
+                      _miniTileIcon(
+                        tooltip: 'Show Table QR',
+                        icon: Icons.qr_code_2_rounded,
+                        color: const Color(0xFF6B7280),
+                        onTap: () => _tableQr(context, table),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _miniTileIcon({
+    required String tooltip,
+    required IconData icon,
+    required Color color,
+    required VoidCallback onTap,
+  }) => Tooltip(
+    message: tooltip,
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(6),
+      child: Container(
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: .85),
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Icon(icon, size: 14, color: color),
+      ),
+    ),
+  );
+
+  Future<void> _quickSettleFromTable(
+    BuildContext context,
+    Map<String, dynamic> table,
+    List<Map<String, dynamic>> running,
+    double runningTotal,
+  ) async {
+    String method = 'Cash';
+    final paidCtrl = TextEditingController(
+      text: runningTotal.toStringAsFixed(0),
+    );
+    final cashSplitCtrl = TextEditingController();
+    final res = await showDialog<String>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (_, setDlg) {
+          final paid = double.tryParse(paidCtrl.text) ?? 0;
+          final change = (paid - runningTotal).clamp(0, double.infinity);
+          return AlertDialog(
+            title: Text(
+              'Settle & Save · ${table['name']} (₹${runningTotal.toStringAsFixed(0)})',
+            ),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: ['Cash', 'UPI', 'Card', 'Split'].map((m) {
+                      final sel = method == m;
+                      return ChoiceChip(
+                        label: Text(m == 'Split' ? 'Part (Cash+UPI)' : m),
+                        selected: sel,
+                        selectedColor: const Color(0xFFD92D20),
+                        labelStyle: TextStyle(
+                          color: sel ? Colors.white : const Color(0xFF1F2937),
+                          fontWeight: FontWeight.w700,
+                        ),
+                        onSelected: (_) => setDlg(() => method = m),
+                      );
+                    }).toList(),
+                  ),
+                  if (method == 'Cash') ...[
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: paidCtrl,
+                      keyboardType: TextInputType.number,
+                      onChanged: (_) => setDlg(() {}),
+                      decoration: const InputDecoration(
+                        labelText: 'Customer Paid (₹)',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Return to Customer: ₹${change.toStringAsFixed(0)}',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF15803D),
+                      ),
+                    ),
+                  ],
+                  if (method == 'Split') ...[
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: cashSplitCtrl,
+                      keyboardType: TextInputType.number,
+                      onChanged: (_) => setDlg(() {}),
+                      decoration: InputDecoration(
+                        labelText: 'Cash Amount (₹)',
+                        helperText:
+                            'UPI Balance: ₹${(runningTotal - (double.tryParse(cashSplitCtrl.text) ?? 0)).clamp(0, runningTotal).toStringAsFixed(0)}',
+                        border: const OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Cancel'),
+              ),
+              OutlinedButton(
+                onPressed: () => Navigator.pop(ctx, 'save_print'),
+                child: const Text('Save & Print'),
+              ),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFFD92D20),
+                ),
+                onPressed: () => Navigator.pop(ctx, 'save'),
+                child: const Text('Save'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    final cashSplit = double.tryParse(cashSplitCtrl.text) ?? 0;
+    paidCtrl.dispose();
+    cashSplitCtrl.dispose();
+    if (res == null) return;
+    try {
+      String? lastId;
+      for (final o in running) {
+        final oid = '${o['_id'] ?? ''}';
+        if (oid.isEmpty) continue;
+        lastId = oid;
+        final oTotal = (o['total'] as num? ?? 0).toDouble();
+        final payload = method == 'Split'
+            ? {
+                'paymentMethod': 'Split',
+                'splitPayments': [
+                  {
+                    'paymentMethod': 'Cash',
+                    'amount': double.parse(
+                      cashSplit.clamp(0.01, oTotal - 0.01).toStringAsFixed(2),
+                    ),
+                  },
+                  {
+                    'paymentMethod': 'UPI',
+                    'amount': double.parse(
+                      (oTotal - cashSplit.clamp(0.01, oTotal - 0.01))
+                          .toStringAsFixed(2),
+                    ),
+                  },
+                ],
+              }
+            : {'paymentMethod': method};
+        await RestaurantApi.createBill(oid, payload);
+      }
+      await RestaurantApi.updateTableStatus('${table['_id']}', 'Available');
+      reload();
+      if (context.mounted) {
+        _message(context, '${table['name']} settled ($method) & freed.');
+        if (res == 'save_print' && lastId != null) {
+          await _printOrderSlip(context, lastId, isKot: false);
+        }
+      }
+    } catch (e) {
+      if (context.mounted) _message(context, RestaurantApi.messageFor(e));
+    }
   }
 
   Widget _floorBadge(String label, int value, Color color) => Container(
@@ -4875,8 +5361,18 @@ class AdminOperationsPanel extends StatelessWidget {
             .replaceAll('&', '&amp;')
             .replaceAll('<', '&lt;')
             .replaceAll('>', '&gt;');
+        final qrImgUrl = '${data['upiQrImageUrl'] ?? ''}'.trim();
+        final upiStr = '${data['upiString'] ?? ''}'.trim();
+        final qrSrc = qrImgUrl.isNotEmpty
+            ? qrImgUrl
+            : (upiStr.isNotEmpty
+                ? 'https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${Uri.encodeComponent(upiStr)}'
+                : '');
+        final qrBlock = (!isKot && qrSrc.isNotEmpty)
+            ? '<div class="center" style="margin-top:8px;"><img src="$qrSrc" style="width:130px;height:130px;object-fit:contain;" /><div class="muted" style="margin-top:4px;">Scan to Pay via UPI / PhonePe</div></div>'
+            : '';
         final html =
-            '<div class="receipt"><pre style="margin:0;font-size:11px;line-height:1.35;white-space:pre-wrap;font-family:monospace;">$escaped</pre></div>';
+            '<div class="receipt"><pre style="margin:0;font-size:11px;line-height:1.35;white-space:pre-wrap;font-family:monospace;">$escaped</pre>$qrBlock</div>';
         await printReceiptHtml(html, title: isKot ? 'KOT Slip' : 'Thermal Bill');
       } else if (context.mounted) {
         await showDialog<void>(

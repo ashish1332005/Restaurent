@@ -197,6 +197,13 @@ exports.createOrder = async (req, res, next) => {
 
         const discount = Math.round((itemDiscount + manualDiscount + couponDiscount) * 100) / 100;
         const total = Math.max(0, Math.round((subTotal + tax - discount) * 100) / 100);
+        const requestedOrderType = String(req.body.orderType || '').trim();
+        const resolvedOrderType = tableId
+            ? 'Dine-In'
+            : (['Delivery', 'Takeaway'].includes(requestedOrderType) ? requestedOrderType : 'Takeaway');
+        const isComplimentary = Boolean(req.body.complimentary);
+        const finalDiscount = isComplimentary ? Math.round((subTotal + tax) * 100) / 100 : discount;
+        const finalTotal = isComplimentary ? 0 : total;
         const sourceByRole = { 'Restaurant Admin': 'Admin', Manager: 'Admin', Waiter: 'Waiter', Cashier: 'Cashier', 'Super Admin': 'Admin' };
         const order = await Order.create({
             branchId,
@@ -205,16 +212,16 @@ exports.createOrder = async (req, res, next) => {
             source: sourceByRole[roleName] || 'Waiter',
             customerName: String(req.body.customerName || '').trim().slice(0, 80),
             customerPhone: String(req.body.customerPhone || '').replace(/\D/g, '').slice(-10),
-            orderType: tableId ? 'Dine-In' : 'Takeaway',
+            orderType: resolvedOrderType,
             items,
             subTotal,
             tax,
-            discount,
+            discount: finalDiscount,
             couponCode,
             couponDiscount,
-            total,
+            total: finalTotal,
             kitchenNotes: String(req.body.kitchenNotes || '').trim().slice(0, 500),
-            paymentStatus: 'Unpaid',
+            paymentStatus: isComplimentary ? 'Paid' : 'Unpaid',
             status: 'Pending'
         });
         if (appliedCoupon) {
