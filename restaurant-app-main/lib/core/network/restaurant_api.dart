@@ -594,6 +594,18 @@ class RestaurantApi {
 
   static Future<void> clockAttendance(String id, bool clockIn) async => _client
       .post<void>('/attendance/$id/${clockIn ? 'clock-in' : 'clock-out'}');
+  static Future<Map<String, dynamic>> getExecutiveDashboard(
+    Map<String, dynamic> query,
+  ) async {
+    final response = await _client.get<Map<String, dynamic>>(
+      '/reports/executive-dashboard',
+      queryParameters: query,
+    );
+    return Map<String, dynamic>.from(
+      response.data?['data'] as Map? ?? const {},
+    );
+  }
+
   static Future<Map<String, dynamic>> getSalesReport(
     Map<String, dynamic> query,
   ) async {

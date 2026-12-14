@@ -13,10 +13,12 @@ class AdminReportsPanel extends StatefulWidget {
 class _AdminReportsPanelState extends State<AdminReportsPanel> {
   int days = 30;
   int activeTab = 0;
+  int reportSubTab = 0; // 0=Category, 1=Tax CGST/SGST, 2=POS Collection, 3=Discounts
+  bool allOutlets = false;
   bool loading = true;
   bool cashBusy = false;
   String customerSearch = '';
-  Map<String, dynamic> sales = {}, menu = {}, cashSummary = {};
+  Map<String, dynamic> sales = {}, menu = {}, cashSummary = {}, exec = {};
   List<Map<String, dynamic>> customers = [];
   @override
   void initState() {
@@ -31,12 +33,16 @@ class _AdminReportsPanelState extends State<AdminReportsPanel> {
   }
 
   Map<String, dynamic> get query {
-    final end = DateTime.now(), start = end.subtract(Duration(days: days));
+    final end = DateTime.now();
+    final start = days == 1
+        ? DateTime(end.year, end.month, end.day)
+        : end.subtract(Duration(days: days));
     return {
       'branchId': widget.branchId,
+      'allOutlets': allOutlets ? 'true' : 'false',
       'startDate': start.toUtc().toIso8601String(),
       'endDate': end.toUtc().toIso8601String(),
-      'limit': 10,
+      'limit': 200,
     };
   }
 
@@ -54,6 +60,9 @@ class _AdminReportsPanelState extends State<AdminReportsPanel> {
         RestaurantApi.getCashRegisterSummary(widget.branchId!).catchError(
           (_) => <String, dynamic>{},
         ),
+        RestaurantApi.getExecutiveDashboard(query).catchError(
+          (_) => <String, dynamic>{},
+        ),
       ]);
       if (mounted)
         setState(() {
@@ -61,6 +70,7 @@ class _AdminReportsPanelState extends State<AdminReportsPanel> {
           menu = result[1] as Map<String, dynamic>;
           customers = result[2] as List<Map<String, dynamic>>;
           cashSummary = result[3] as Map<String, dynamic>;
+          exec = result[4] as Map<String, dynamic>;
           loading = false;
         });
     } catch (e) {
@@ -99,20 +109,39 @@ class _AdminReportsPanelState extends State<AdminReportsPanel> {
               child: DropdownButtonFormField<int>(
                 isExpanded: true,
                 initialValue: days,
-                decoration: const InputDecoration(labelText: 'Period'),
-                items: [7, 30, 90]
-                    .map(
-                      (v) => DropdownMenuItem(
-                        value: v,
-                        child: Text('Last $v days'),
-                      ),
-                    )
-                    .toList(),
+                decoration: const InputDecoration(
+                  labelText: 'Period',
+                  isDense: true,
+                ),
+                items: const [
+                  DropdownMenuItem(value: 1, child: Text('Today')),
+                  DropdownMenuItem(value: 7, child: Text('Last 7 days')),
+                  DropdownMenuItem(value: 30, child: Text('Last 30 days')),
+                  DropdownMenuItem(value: 90, child: Text('Last 90 days')),
+                ],
                 onChanged: (v) {
                   setState(() => days = v ?? 30);
                   _load();
                 },
               ),
+            ),
+            FilterChip(
+              avatar: Icon(
+                Icons.store_mall_directory_outlined,
+                size: 16,
+                color: allOutlets ? Colors.white : const Color(0xFF475569),
+              ),
+              label: const Text('All Outlets'),
+              selected: allOutlets,
+              selectedColor: const Color(0xFF1F2937),
+              labelStyle: TextStyle(
+                color: allOutlets ? Colors.white : const Color(0xFF1E293B),
+                fontWeight: FontWeight.w700,
+              ),
+              onSelected: (v) {
+                setState(() => allOutlets = v);
+                _load();
+              },
             ),
             OutlinedButton.icon(
               onPressed: loading ? null : _export,
@@ -127,7 +156,9 @@ class _AdminReportsPanelState extends State<AdminReportsPanel> {
           spacing: 8,
           runSpacing: 8,
           children: [
-            _tabPill(0, Icons.analytics_outlined, 'Sales & Customers'),
+            _tabPill(0, Icons.bar_chart_rounded, 'Executive Dashboard'),
+            _tabPill(3, Icons.table_chart_outlined, 'Categorized Reports'),
+            _tabPill(4, Icons.people_alt_outlined, 'CRM & Customers'),
             _tabPill(1, Icons.point_of_sale_rounded, 'Cash Register (Z-Report)'),
             _tabPill(2, Icons.shield_outlined, 'Staff Audit Log'),
           ],
@@ -144,73 +175,679 @@ class _AdminReportsPanelState extends State<AdminReportsPanel> {
           _cashRegisterView()
         else if (activeTab == 2)
           _auditLogView()
-        else ...[
-          LayoutBuilder(
-            builder: (_, box) {
-              final width = box.maxWidth >= 800
-                  ? (box.maxWidth - 28) / 3
-                  : box.maxWidth;
-              return Wrap(
-                spacing: 14,
-                runSpacing: 14,
+        else if (activeTab == 3)
+          _categorizedReportsView()
+        else if (activeTab == 4)
+          _crmDashboardView()
+        else
+          _executiveDashboardView(best, low),
+      ],
+    );
+  }
+
+  Widget _executiveDashboardView(List<Map> best, List<Map> low) {
+    final execSum = exec['summary'] as Map? ?? const {};
+    final totalSalesVal = execSum['totalSales'] ?? sales['totalSales'] ?? 0;
+    final netSalesVal = execSum['netSales'] ?? totalSalesVal;
+    final totalOrdersVal = execSum['totalOrders'] ?? sales['totalOrders'] ?? 0;
+    final avgBillVal =
+        execSum['averageOrderValue'] ?? sales['averageOrderValue'] ?? 0;
+    final pay = exec['paymentBreakdown'] as Map? ?? const {};
+    final orderTypes = exec['orderTypeBreakdown'] as Map? ?? const {};
+    final trend = (exec['salesTrend'] as List? ?? const [])
+        .whereType<Map>()
+        .toList();
+    final leakage = exec['revenueLeakage'] as Map? ?? const {};
+    final outlets = (exec['outletComparison'] as List? ?? const [])
+        .whereType<Map>()
+        .toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        LayoutBuilder(
+          builder: (_, box) {
+            final cols = box.maxWidth >= 900 ? 4 : (box.maxWidth >= 520 ? 2 : 1);
+            final w = (box.maxWidth - (cols - 1) * 12) / cols;
+            return Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              children: [
+                _metric(
+                  'Total Sales (Gross)',
+                  '₹${_money(totalSalesVal)}',
+                  Icons.currency_rupee,
+                  w,
+                  const Color(0xFF15803D),
+                ),
+                _metric(
+                  'Net Sales (Ex-GST)',
+                  '₹${_money(netSalesVal)}',
+                  Icons.trending_up_rounded,
+                  w,
+                  const Color(0xFF2563EB),
+                ),
+                _metric(
+                  'Paid Orders',
+                  '$totalOrdersVal',
+                  Icons.receipt_long_outlined,
+                  w,
+                  const Color(0xFFD92D20),
+                ),
+                _metric(
+                  'Average Bill',
+                  '₹${_money(avgBillVal)}',
+                  Icons.analytics_outlined,
+                  w,
+                  const Color(0xFFD97706),
+                ),
+              ],
+            );
+          },
+        ),
+        const SizedBox(height: 14),
+        // Sales Bar Chart + Payment Mode Split
+        LayoutBuilder(
+          builder: (_, box) {
+            final wide = box.maxWidth >= 860;
+            final chartCard = Container(
+              padding: const EdgeInsets.all(18),
+              decoration: _box(),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _metric(
-                    'Total sales',
-                    '₹${_money(sales['totalSales'])}',
-                    Icons.currency_rupee,
-                    width,
-                    const Color(0xFF2F8A61),
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.bar_chart_rounded,
+                        color: Color(0xFFD92D20),
+                        size: 20,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        days == 1 ? 'Hourly Sales Trend' : 'Daily Sales Trend',
+                        style: const TextStyle(
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
                   ),
-                  _metric(
-                    'Paid orders',
-                    '${sales['totalOrders'] ?? 0}',
-                    Icons.receipt_long_outlined,
-                    width,
-                    const Color(0xFF3B74B9),
+                  const SizedBox(height: 14),
+                  _salesBarChart(trend),
+                ],
+              ),
+            );
+            final payCard = Container(
+              padding: const EdgeInsets.all(18),
+              decoration: _box(),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Row(
+                    children: [
+                      Icon(
+                        Icons.account_balance_wallet_outlined,
+                        color: Color(0xFF2563EB),
+                        size: 19,
+                      ),
+                      SizedBox(width: 8),
+                      Text(
+                        'Payment Modes',
+                        style: TextStyle(
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
                   ),
-                  _metric(
-                    'Average bill',
-                    '₹${_money(sales['averageOrderValue'])}',
-                    Icons.analytics_outlined,
-                    width,
-                    const Color(0xFFD66A2C),
+                  const SizedBox(height: 12),
+                  _paymentBarRow('Cash', pay['Cash'], totalSalesVal, const Color(0xFF15803D)),
+                  _paymentBarRow('UPI / PhonePe', pay['UPI'], totalSalesVal, const Color(0xFF2563EB)),
+                  _paymentBarRow('Card', pay['Card'], totalSalesVal, const Color(0xFF7C3AED)),
+                  _paymentBarRow('Wallet / Other', (pay['Wallet'] ?? 0) + (pay['Other'] ?? 0), totalSalesVal, const Color(0xFFD97706)),
+                ],
+              ),
+            );
+            return wide
+                ? Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(flex: 3, child: chartCard),
+                      const SizedBox(width: 14),
+                      Expanded(flex: 2, child: payCard),
+                    ],
+                  )
+                : Column(
+                    children: [
+                      chartCard,
+                      const SizedBox(height: 14),
+                      payCard,
+                    ],
+                  );
+          },
+        ),
+        const SizedBox(height: 14),
+        // Order Types (Dine-In / Pick Up / Delivery) + Revenue Leakage
+        LayoutBuilder(
+          builder: (_, box) {
+            final wide = box.maxWidth >= 860;
+            final dineIn = orderTypes['Dine-In'] as Map? ?? const {};
+            final pickup = orderTypes['Takeaway'] as Map? ?? const {};
+            final delivery = orderTypes['Delivery'] as Map? ?? const {};
+            final channelsCard = Container(
+              padding: const EdgeInsets.all(18),
+              decoration: _box(),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Business by Order Type',
+                    style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    children: [
+                      _miniStat(
+                        'Dine-In (${dineIn['count'] ?? 0})',
+                        '₹${_money(dineIn['total'])}',
+                        const Color(0xFFD92D20),
+                      ),
+                      _miniStat(
+                        'Pick Up (${pickup['count'] ?? 0})',
+                        '₹${_money(pickup['total'])}',
+                        const Color(0xFF2563EB),
+                      ),
+                      _miniStat(
+                        'Delivery (${delivery['count'] ?? 0})',
+                        '₹${_money(delivery['total'])}',
+                        const Color(0xFF15803D),
+                      ),
+                    ],
                   ),
                 ],
-              );
-            },
-          ),
+              ),
+            );
+            final leakageCard = Container(
+              padding: const EdgeInsets.all(18),
+              decoration: _box(),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Row(
+                    children: [
+                      Icon(
+                        Icons.warning_amber_rounded,
+                        color: Color(0xFFD92D20),
+                        size: 19,
+                      ),
+                      SizedBox(width: 6),
+                      Text(
+                        'Revenue Leakage & Expenses',
+                        style: TextStyle(
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    children: [
+                      _miniStat(
+                        'Cancelled (${leakage['cancelledCount'] ?? 0})',
+                        '₹${_money(leakage['cancelledAmount'])}',
+                        const Color(0xFFD92D20),
+                      ),
+                      _miniStat(
+                        'Discounts Given',
+                        '₹${_money(leakage['totalDiscounts'])}',
+                        const Color(0xFFD97706),
+                      ),
+                      _miniStat(
+                        'Petty Expenses',
+                        '₹${_money(leakage['pettyExpenses'])}',
+                        const Color(0xFF7C3AED),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            );
+            return wide
+                ? Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: channelsCard),
+                      const SizedBox(width: 14),
+                      Expanded(child: leakageCard),
+                    ],
+                  )
+                : Column(
+                    children: [
+                      channelsCard,
+                      const SizedBox(height: 14),
+                      leakageCard,
+                    ],
+                  );
+          },
+        ),
+        if (allOutlets && outlets.isNotEmpty) ...[
           const SizedBox(height: 14),
-          LayoutBuilder(
-            builder: (_, box) {
-              final wide = box.maxWidth >= 920;
-              final blocks = [
-                _ranked('Best selling', best, false),
-                _ranked('Low selling', low, true),
-                _customers(),
-              ];
-              return wide
-                  ? Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: _box(),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Multi-Outlet Sales Comparison',
+                  style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 10),
+                ...outlets.map(
+                  (o) => Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Row(
                       children: [
-                        for (int i = 0; i < blocks.length; i++) ...[
-                          Expanded(child: blocks[i]),
-                          if (i < blocks.length - 1) const SizedBox(width: 14),
-                        ],
+                        Expanded(
+                          child: Text(
+                            '${o['branchName'] ?? 'Outlet'} (${o['orders'] ?? 0} orders)',
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                        Text(
+                          '₹${_money(o['sales'])}',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w900,
+                            color: Color(0xFF15803D),
+                          ),
+                        ),
                       ],
-                    )
-                  : Column(
-                      children: blocks
-                          .map(
-                            (b) => Padding(
-                              padding: const EdgeInsets.only(bottom: 14),
-                              child: b,
-                            ),
-                          )
-                          .toList(),
-                    );
-            },
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
+        const SizedBox(height: 14),
+        LayoutBuilder(
+          builder: (_, box) {
+            final wide = box.maxWidth >= 820;
+            final b1 = _ranked('Top Performing Items', best, false);
+            final b2 = _ranked('Low Performing Items', low, true);
+            return wide
+                ? Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: b1),
+                      const SizedBox(width: 14),
+                      Expanded(child: b2),
+                    ],
+                  )
+                : Column(
+                    children: [
+                      b1,
+                      const SizedBox(height: 14),
+                      b2,
+                    ],
+                  );
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _salesBarChart(List<Map> points) {
+    if (points.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 28),
+        child: Center(
+          child: Text(
+            'No paid sales in this period yet.',
+            style: TextStyle(color: Color(0xFF64748B)),
+          ),
+        ),
+      );
+    }
+    final maxVal = points.fold<double>(
+      1,
+      (m, p) => (p['total'] as num? ?? 0).toDouble() > m
+          ? (p['total'] as num).toDouble()
+          : m,
+    );
+    final display = points.length > 14 ? points.sublist(points.length - 14) : points;
+    return SizedBox(
+      height: 175,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: display.map((p) {
+          final val = (p['total'] as num? ?? 0).toDouble();
+          final h = (val / maxVal) * 125;
+          return Expanded(
+            child: Tooltip(
+              message: '${p['label']}: ₹${val.toStringAsFixed(0)} (${p['orders']} orders)',
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 3),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    Text(
+                      val >= 1000
+                          ? '${(val / 1000).toStringAsFixed(1)}k'
+                          : val.toStringAsFixed(0),
+                      style: const TextStyle(
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF475569),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Container(
+                      height: h.clamp(6, 125),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF2563EB),
+                        borderRadius: const BorderRadius.vertical(
+                          top: Radius.circular(5),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      '${p['label'] ?? ''}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 10,
+                        color: Color(0xFF64748B),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }).toList(),
+      ),
+    );
+  }
+
+  Widget _paymentBarRow(String label, dynamic val, dynamic total, Color color) {
+    final v = (val as num? ?? 0).toDouble();
+    final t = (total as num? ?? 0).toDouble();
+    final pct = t > 0 ? (v / t).clamp(0.0, 1.0) : 0.0;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              Text(
+                '₹${v.toStringAsFixed(0)} (${(pct * 100).toStringAsFixed(0)}%)',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w800,
+                  color: color,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 5),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(99),
+            child: LinearProgressIndicator(
+              value: pct,
+              minHeight: 7,
+              backgroundColor: const Color(0xFFF1F5F9),
+              valueColor: AlwaysStoppedAnimation<Color>(color),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _categorizedReportsView() {
+    final cats = (exec['categorySales'] as List? ?? const [])
+        .whereType<Map>()
+        .toList();
+    final taxes = (exec['taxBifurcation'] as List? ?? const [])
+        .whereType<Map>()
+        .toList();
+    final discounts = (exec['discountOrders'] as List? ?? const [])
+        .whereType<Map>()
+        .toList();
+    final pay = exec['paymentBreakdown'] as Map? ?? const {};
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final e in const [
+              (0, 'Category-Wise Sales'),
+              (1, 'CGST / SGST Tax Report'),
+              (2, 'POS Collection'),
+              (3, 'Discount & Coupon Report'),
+            ])
+              ChoiceChip(
+                label: Text(e.$2),
+                selected: reportSubTab == e.$1,
+                selectedColor: const Color(0xFF1F2937),
+                labelStyle: TextStyle(
+                  color: reportSubTab == e.$1
+                      ? Colors.white
+                      : const Color(0xFF1E293B),
+                  fontWeight: FontWeight.w700,
+                  fontSize: 12,
+                ),
+                onSelected: (_) => setState(() => reportSubTab = e.$1),
+              ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(18),
+          decoration: _box(),
+          child: switch (reportSubTab) {
+            0 => _simpleDataTable(
+              title: 'Category-Wise Sales Breakdown',
+              columns: const ['Category', 'Qty Sold', 'Sales (₹)', 'Share %'],
+              rows: cats
+                  .map(
+                    (c) => [
+                      '${c['category'] ?? ''}',
+                      '${c['qty'] ?? 0}',
+                      '₹${_money(c['sales'])}',
+                      '${c['sharePct'] ?? 0}%',
+                    ],
+                  )
+                  .toList(),
+            ),
+            1 => _simpleDataTable(
+              title: 'GST Tax Bifurcation Report (CA Filing Ready)',
+              columns: const [
+                'Date',
+                'Orders',
+                'Taxable (₹)',
+                'CGST (₹)',
+                'SGST (₹)',
+                'Grand Total (₹)',
+              ],
+              rows: taxes
+                  .map(
+                    (t) => [
+                      '${t['date'] ?? ''}',
+                      '${t['orders'] ?? 0}',
+                      '₹${_money(t['taxableValue'])}',
+                      '₹${_money(t['cgst'])}',
+                      '₹${_money(t['sgst'])}',
+                      '₹${_money(t['grandTotal'])}',
+                    ],
+                  )
+                  .toList(),
+            ),
+            2 => _simpleDataTable(
+              title: 'POS Collection Summary by Payment Method',
+              columns: const ['Payment Mode', 'Collected Amount (₹)'],
+              rows: [
+                ['Cash', '₹${_money(pay['Cash'])}'],
+                ['UPI / PhonePe', '₹${_money(pay['UPI'])}'],
+                ['Card', '₹${_money(pay['Card'])}'],
+                ['Wallet', '₹${_money(pay['Wallet'])}'],
+                ['Other', '₹${_money(pay['Other'])}'],
+              ],
+            ),
+            _ => _simpleDataTable(
+              title: 'Discount & Coupon Usage Report',
+              columns: const [
+                'Order #',
+                'Date',
+                'Customer',
+                'Coupon / Type',
+                'Discount (₹)',
+                'Net Bill (₹)',
+              ],
+              rows: discounts
+                  .map(
+                    (d) => [
+                      '#${d['orderId'] ?? ''}',
+                      '${d['date'] ?? ''}',
+                      '${d['customerName'] ?? ''}',
+                      '${d['couponCode'] ?? ''}',
+                      '-₹${_money(d['discount'])}',
+                      '₹${_money(d['total'])}',
+                    ],
+                  )
+                  .toList(),
+            ),
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _simpleDataTable({
+    required String title,
+    required List<String> columns,
+    required List<List<String>> rows,
+  }) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        title,
+        style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800),
+      ),
+      const SizedBox(height: 12),
+      if (rows.isEmpty)
+        const Text(
+          'No records found for the selected period.',
+          style: TextStyle(color: Color(0xFF64748B)),
+        )
+      else
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: DataTable(
+            headingRowColor: WidgetStateProperty.all(const Color(0xFFF8FAFC)),
+            columns: columns
+                .map(
+                  (c) => DataColumn(
+                    label: Text(
+                      c,
+                      style: const TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                )
+                .toList(),
+            rows: rows
+                .map(
+                  (r) => DataRow(
+                    cells: r.map((cell) => DataCell(Text(cell))).toList(),
+                  ),
+                )
+                .toList(),
+          ),
+        ),
+    ],
+  );
+
+  Widget _crmDashboardView() {
+    final crm = exec['crmStats'] as Map? ?? const {};
+    final last7 = (crm['last7DaysNew'] as List? ?? const [])
+        .whereType<Map>()
+        .toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          children: [
+            _miniStat(
+              'Total Unique Guests',
+              '${crm['totalUniqueCustomers'] ?? customers.length}',
+              const Color(0xFF2563EB),
+            ),
+            _miniStat(
+              'Repeat Customers',
+              '${crm['repeatCustomers'] ?? 0}',
+              const Color(0xFF15803D),
+            ),
+            _miniStat(
+              'First-Time Guests',
+              '${crm['newCustomers'] ?? 0}',
+              const Color(0xFFD97706),
+            ),
+          ],
+        ),
+        if (last7.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: _box(),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Last 7 Days New Customers',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 12),
+                _salesBarChart(
+                  last7
+                      .map(
+                        (e) => {
+                          'label': e['label'],
+                          'total': e['count'],
+                          'orders': e['count'],
+                        },
+                      )
+                      .toList(),
+                ),
+              ],
+            ),
+          ),
+        ],
+        const SizedBox(height: 14),
+        _customers(),
       ],
     );
   }
