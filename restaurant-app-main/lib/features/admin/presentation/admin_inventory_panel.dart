@@ -709,8 +709,8 @@ class _AdminInventoryPanelState extends State<AdminInventoryPanel> {
                               existing.removeWhere(
                                 (e) => e['inventoryId'] == selectedInvId,
                               );
-                              existing.add({
-                                'inventoryId': selectedInvId,
+                              existing.add(<String, dynamic>{
+                                'inventoryId': selectedInvId!,
                                 'name': '${inv['ingredientName'] ?? ''}',
                                 'unit': '${inv['unit'] ?? ''}',
                                 'quantityPerServing': q,
