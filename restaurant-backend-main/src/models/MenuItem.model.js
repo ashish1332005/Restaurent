@@ -42,6 +42,11 @@ const availabilityScheduleSchema = new mongoose.Schema({
     endTime: { type: String, match: [/^([01]\d|2[0-3]):[0-5]\d$/, 'Invalid end time'] }
 }, { _id: false });
 
+const areaPriceSchema = new mongoose.Schema({
+    area: { type: String, required: true, trim: true, maxlength: 60 },
+    price: { type: Number, required: true, min: 0, max: 1000000 }
+}, { _id: false });
+
 const recipeIngredientSchema = new mongoose.Schema({
     inventoryId: { type: mongoose.Schema.Types.ObjectId, ref: 'Inventory', required: true },
     quantityPerServing: { type: Number, required: true, min: 0.0001 }
@@ -83,6 +88,8 @@ const menuItemSchema = new mongoose.Schema({
         default: []
     },
     isAvailable: { type: Boolean, default: true },
+    availableAt: { type: Date, default: null },
+    areaPrices: { type: [areaPriceSchema], default: [] },
     publishStatus: {
         type: String,
         enum: ['Draft', 'Published', 'Scheduled'],

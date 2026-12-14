@@ -141,10 +141,12 @@ exports.createOrder = async (req, res, next) => {
         const branchId = getRequestedBranchId(req);
         await assertBranchAccess(req.user, branchId);
         const tableId = req.body.tableId || null;
+        let tableSection = '';
         if (tableId) {
-            const table = await Table.findById(tableId).select('branchId status');
+            const table = await Table.findById(tableId).select('branchId status section');
             if (!table || String(table.branchId) !== String(branchId)) return res.status(400).json({ success: false, message: 'Invalid table for this branch' });
             if (table.status === 'Cleaning') return res.status(409).json({ success: false, message: 'Table is being cleaned' });
+            tableSection = String(table.section || '').trim();
         }
         const requestedItems = Array.isArray(req.body.items) ? req.body.items : [];
         if (!requestedItems.length || requestedItems.length > 50) return res.status(400).json({ success: false, message: 'Add between 1 and 50 items' });
@@ -165,7 +167,12 @@ exports.createOrder = async (req, res, next) => {
             const selectedAddOns = Array.isArray(requested.selectedAddOns) ? requested.selectedAddOns.map((name) => String(name).trim()).filter(Boolean) : [];
             const addOns = selectedAddOns.map((name) => (menuItem.modifiers || []).find((entry) => entry.name === name));
             if (addOns.some((entry) => !entry)) { const error = new Error(`Invalid add-on for ${menuItem.name}`); error.statusCode = 400; throw error; }
-            const price = Math.round(((variant ? variant.price : menuItem.basePrice) + addOns.reduce((sum, entry) => sum + Number(entry.price || 0), 0)) * 100) / 100;
+            const areaLookup = (tableSection || (req.body.orderType === 'Delivery' ? 'Delivery' : '')).toLowerCase();
+            const areaOverride = !variant && areaLookup
+                ? (menuItem.areaPrices || []).find((a) => String(a.area || '').trim().toLowerCase() === areaLookup)
+                : null;
+            const resolvedBase = variant ? variant.price : (areaOverride ? areaOverride.price : menuItem.basePrice);
+            const price = Math.round((resolvedBase + addOns.reduce((sum, entry) => sum + Number(entry.price || 0), 0)) * 100) / 100;
             const lineSubtotal = price * quantity;
             const lineDiscount = lineSubtotal * Math.max(0, Number(menuItem.discount || 0)) / 100;
             const lineTax = (lineSubtotal - lineDiscount) * Math.max(0, Number(menuItem.taxRate || 0)) / 100;

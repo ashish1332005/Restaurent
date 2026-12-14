@@ -10,7 +10,11 @@ class AdminInventoryPanel extends StatefulWidget {
 }
 
 class _AdminInventoryPanelState extends State<AdminInventoryPanel> {
-  List<Map<String, dynamic>> items = [], movements = [], menu = [];
+  List<Map<String, dynamic>> items = [],
+      movements = [],
+      menu = [],
+      purchaseOrders = [];
+  int activeTab = 0; // 0=Stock, 1=Purchase Orders, 2=Recipe BOM
   bool loading = true;
   String query = '';
   @override
@@ -35,11 +39,19 @@ class _AdminInventoryPanelState extends State<AdminInventoryPanel> {
       final values = await Future.wait([
         RestaurantApi.getInventory(branchId: widget.branchId),
         RestaurantApi.getInventoryMovements(branchId: widget.branchId),
+        RestaurantApi.getPurchaseOrders(branchId: widget.branchId).catchError(
+          (_) => <Map<String, dynamic>>[],
+        ),
+        RestaurantApi.getMenuItems(branchId: widget.branchId).catchError(
+          (_) => <Map<String, dynamic>>[],
+        ),
       ]);
       if (mounted)
         setState(() {
           items = values[0];
           movements = values[1];
+          purchaseOrders = values[2];
+          menu = values[3];
           loading = false;
         });
     } catch (e) {
@@ -142,22 +154,14 @@ class _AdminInventoryPanelState extends State<AdminInventoryPanel> {
           },
         ),
         const SizedBox(height: 16),
-        TextField(
-          onChanged: (v) => setState(() => query = v),
-          decoration: InputDecoration(
-            filled: true,
-            fillColor: Colors.white,
-            prefixIcon: const Icon(Icons.search_rounded),
-            hintText: 'Search ingredient...',
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-            ),
-          ),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            _invTab(0, Icons.inventory_2_outlined, 'Current Stock (${items.length})'),
+            _invTab(1, Icons.local_shipping_outlined, 'Purchase Orders (${purchaseOrders.length})'),
+            _invTab(2, Icons.menu_book_outlined, 'Recipe Management / BOM (${menu.length})'),
+          ],
         ),
         const SizedBox(height: 14),
         if (loading)
@@ -167,7 +171,29 @@ class _AdminInventoryPanelState extends State<AdminInventoryPanel> {
               child: CircularProgressIndicator(),
             ),
           )
-        else
+        else if (activeTab == 1)
+          _purchaseOrdersView()
+        else if (activeTab == 2)
+          _recipeBomView()
+        else ...[
+          TextField(
+            onChanged: (v) => setState(() => query = v),
+            decoration: InputDecoration(
+              filled: true,
+              fillColor: Colors.white,
+              prefixIcon: const Icon(Icons.search_rounded),
+              hintText: 'Search ingredient...',
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
           LayoutBuilder(
             builder: (_, box) {
               final wide = box.maxWidth >= 980;
@@ -187,9 +213,648 @@ class _AdminInventoryPanelState extends State<AdminInventoryPanel> {
                     );
             },
           ),
+        ],
       ],
     );
   }
+
+  Widget _invTab(int index, IconData icon, String label) {
+    final sel = activeTab == index;
+    return ChoiceChip(
+      avatar: Icon(
+        icon,
+        size: 16,
+        color: sel ? Colors.white : const Color(0xFF475569),
+      ),
+      label: Text(label),
+      selected: sel,
+      selectedColor: const Color(0xFFD92D20),
+      backgroundColor: Colors.white,
+      labelStyle: TextStyle(
+        color: sel ? Colors.white : const Color(0xFF1E293B),
+        fontWeight: FontWeight.w700,
+        fontSize: 12.5,
+      ),
+      onSelected: (_) => setState(() => activeTab = index),
+    );
+  }
+
+  Future<void> _createPoDialog() async {
+    if (widget.branchId == null) return;
+    final vendorCtrl = TextEditingController();
+    final phoneCtrl = TextEditingController();
+    final deliveryCtrl = TextEditingController(text: '0');
+    final itemNameCtrl = TextEditingController();
+    final qtyCtrl = TextEditingController(text: '1');
+    final unitCtrl = TextEditingController(text: 'kg');
+    final priceCtrl = TextEditingController(text: '0');
+    bool receiveNow = true;
+    final lines = <Map<String, dynamic>>[];
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (_, setDlg) {
+          final subTotal = lines.fold<double>(
+            0,
+            (s, l) => s + ((l['quantity'] as num) * (l['unitPrice'] as num)),
+          );
+          final del = double.tryParse(deliveryCtrl.text) ?? 0;
+          final grand = subTotal + del;
+          return AlertDialog(
+            title: const Text('Create Purchase Order (PO)'),
+            content: SizedBox(
+              width: 520,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: vendorCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'Vendor / Supplier Name *',
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: TextField(
+                            controller: phoneCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'Vendor Phone',
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    const Text(
+                      'Add Raw Material Line',
+                      style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        SizedBox(
+                          width: 170,
+                          child: TextField(
+                            controller: itemNameCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'Ingredient (e.g. Paneer)',
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                          ),
+                        ),
+                        SizedBox(
+                          width: 70,
+                          child: TextField(
+                            controller: qtyCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                              labelText: 'Qty',
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                          ),
+                        ),
+                        SizedBox(
+                          width: 65,
+                          child: TextField(
+                            controller: unitCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'Unit',
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                          ),
+                        ),
+                        SizedBox(
+                          width: 90,
+                          child: TextField(
+                            controller: priceCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                              labelText: 'Rate (₹)',
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                          ),
+                        ),
+                        FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: const Color(0xFF1F2937),
+                          ),
+                          onPressed: () {
+                            final name = itemNameCtrl.text.trim();
+                            final q = double.tryParse(qtyCtrl.text) ?? 0;
+                            final p = double.tryParse(priceCtrl.text) ?? 0;
+                            if (name.isEmpty || q <= 0) return;
+                            setDlg(() {
+                              lines.add({
+                                'ingredientName': name,
+                                'quantity': q,
+                                'unit': unitCtrl.text.trim().isEmpty
+                                    ? 'kg'
+                                    : unitCtrl.text.trim(),
+                                'unitPrice': p,
+                              });
+                              itemNameCtrl.clear();
+                              qtyCtrl.text = '1';
+                              priceCtrl.text = '0';
+                            });
+                          },
+                          child: const Text('+ Add'),
+                        ),
+                      ],
+                    ),
+                    if (lines.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      for (int i = 0; i < lines.length; i++)
+                        ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(
+                            '${lines[i]['ingredientName']} · ${lines[i]['quantity']} ${lines[i]['unit']} × ₹${lines[i]['unitPrice']}',
+                          ),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                '₹${((lines[i]['quantity'] as num) * (lines[i]['unitPrice'] as num)).toStringAsFixed(0)}',
+                                style: const TextStyle(fontWeight: FontWeight.w800),
+                              ),
+                              IconButton(
+                                icon: const Icon(Icons.close, size: 16),
+                                onPressed: () =>
+                                    setDlg(() => lines.removeAt(i)),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        SizedBox(
+                          width: 150,
+                          child: TextField(
+                            controller: deliveryCtrl,
+                            keyboardType: TextInputType.number,
+                            onChanged: (_) => setDlg(() {}),
+                            decoration: const InputDecoration(
+                              labelText: 'Delivery Charge (₹)',
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                          ),
+                        ),
+                        const Spacer(),
+                        Text(
+                          'Grand Total: ₹${grand.toStringAsFixed(0)}',
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w900,
+                            color: Color(0xFFD92D20),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      value: receiveNow,
+                      activeColor: const Color(0xFFD92D20),
+                      title: const Text(
+                        'Receive into Stock immediately (auto-add to Inventory)',
+                        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                      ),
+                      onChanged: (v) => setDlg(() => receiveNow = v ?? true),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFFD92D20),
+                ),
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Save Purchase Order'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    final vendor = vendorCtrl.text.trim();
+    final phone = phoneCtrl.text.trim();
+    final delivery = double.tryParse(deliveryCtrl.text) ?? 0;
+    vendorCtrl.dispose();
+    phoneCtrl.dispose();
+    deliveryCtrl.dispose();
+    itemNameCtrl.dispose();
+    qtyCtrl.dispose();
+    unitCtrl.dispose();
+    priceCtrl.dispose();
+    if (ok != true || vendor.isEmpty || lines.isEmpty) return;
+    try {
+      await RestaurantApi.createPurchaseOrder({
+        'branchId': widget.branchId,
+        'vendorName': vendor,
+        'vendorPhone': phone,
+        'items': lines,
+        'deliveryCharges': delivery,
+        'receiveNow': receiveNow,
+      });
+      await _load();
+      if (mounted) _message('Purchase Order saved${receiveNow ? ' & stock updated' : ''}.');
+    } catch (e) {
+      if (mounted) _message(RestaurantApi.messageFor(e));
+    }
+  }
+
+  Widget _purchaseOrdersView() => Container(
+    padding: const EdgeInsets.all(18),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(14),
+      border: Border.all(color: const Color(0xFFE2E8F0)),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            const Expanded(
+              child: Text(
+                'Purchase Orders (Vendor Procurement)',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+              ),
+            ),
+            FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFFD92D20),
+              ),
+              onPressed: _createPoDialog,
+              icon: const Icon(Icons.add_rounded, size: 17),
+              label: const Text('Create PO'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        if (purchaseOrders.isEmpty)
+          const Text(
+            'No purchase orders yet. Click "Create PO" to record vendor purchases and auto-update inventory stock.',
+            style: TextStyle(color: Color(0xFF64748B)),
+          )
+        else
+          ...purchaseOrders.map((po) {
+            final received = po['status'] == 'Received';
+            final poItems = (po['items'] as List? ?? const []).whereType<Map>().toList();
+            return Container(
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF8FAFC),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${po['poNumber'] ?? ''} · ${po['vendorName'] ?? 'Vendor'}',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 14,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          poItems
+                              .map((it) => '${it['ingredientName']} (${it['quantity']} ${it['unit']})')
+                              .join(', '),
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: Color(0xFF475569),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        '₹${(po['grandTotal'] as num? ?? 0).toStringAsFixed(0)}',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w900,
+                          fontSize: 15,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      if (received)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFDCFCE7),
+                            borderRadius: BorderRadius.circular(99),
+                          ),
+                          child: const Text(
+                            'Received',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF166534),
+                            ),
+                          ),
+                        )
+                      else
+                        FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: const Color(0xFF15803D),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          onPressed: () async {
+                            try {
+                              await RestaurantApi.receivePurchaseOrder('${po['_id']}');
+                              await _load();
+                              if (mounted) _message('PO received & stock added!');
+                            } catch (e) {
+                              if (mounted) _message(RestaurantApi.messageFor(e));
+                            }
+                          },
+                          child: const Text('Receive Stock', style: TextStyle(fontSize: 11.5)),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            );
+          }),
+      ],
+    ),
+  );
+
+  Future<void> _editRecipeDialog(Map<String, dynamic> dish) async {
+    final existing = (dish['recipe'] as List? ?? const []).whereType<Map>().map((r) {
+      final inv = r['inventoryId'];
+      return {
+        'inventoryId': inv is Map ? '${inv['_id']}' : '$inv',
+        'name': inv is Map ? '${inv['ingredientName'] ?? ''}' : '',
+        'unit': inv is Map ? '${inv['unit'] ?? ''}' : '',
+        'quantityPerServing': (r['quantityPerServing'] as num? ?? 0).toDouble(),
+      };
+    }).toList();
+    String? selectedInvId = items.isNotEmpty ? '${items.first['_id']}' : null;
+    final qtyCtrl = TextEditingController(text: '0.1');
+
+    final save = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (_, setDlg) => AlertDialog(
+          title: Text('Recipe BOM · ${dish['name'] ?? 'Dish'}'),
+          content: SizedBox(
+            width: 460,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Ingredients linked here are automatically deducted from Inventory when kitchen starts preparing this dish.',
+                    style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                  ),
+                  const SizedBox(height: 12),
+                  if (items.isEmpty)
+                    const Text(
+                      'Add ingredients in "Current Stock" first before linking recipes.',
+                      style: TextStyle(color: Color(0xFFD92D20)),
+                    )
+                  else
+                    Row(
+                      children: [
+                        Expanded(
+                          flex: 3,
+                          child: DropdownButtonFormField<String>(
+                            isExpanded: true,
+                            initialValue: selectedInvId,
+                            decoration: const InputDecoration(
+                              labelText: 'Ingredient',
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                            items: items
+                                .map(
+                                  (inv) => DropdownMenuItem(
+                                    value: '${inv['_id']}',
+                                    child: Text(
+                                      '${inv['ingredientName']} (${inv['unit']})',
+                                    ),
+                                  ),
+                                )
+                                .toList(),
+                            onChanged: (v) => setDlg(() => selectedInvId = v),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          flex: 2,
+                          child: TextField(
+                            controller: qtyCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                              labelText: 'Qty/Serving',
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: const Color(0xFF1F2937),
+                          ),
+                          onPressed: () {
+                            final q = double.tryParse(qtyCtrl.text) ?? 0;
+                            if (selectedInvId == null || q <= 0) return;
+                            final inv = items.firstWhere(
+                              (e) => '${e['_id']}' == selectedInvId,
+                              orElse: () => {},
+                            );
+                            setDlg(() {
+                              existing.removeWhere(
+                                (e) => e['inventoryId'] == selectedInvId,
+                              );
+                              existing.add({
+                                'inventoryId': selectedInvId,
+                                'name': '${inv['ingredientName'] ?? ''}',
+                                'unit': '${inv['unit'] ?? ''}',
+                                'quantityPerServing': q,
+                              });
+                            });
+                          },
+                          child: const Text('+ Add'),
+                        ),
+                      ],
+                    ),
+                  const SizedBox(height: 12),
+                  if (existing.isEmpty)
+                    const Text(
+                      'No ingredients linked yet.',
+                      style: TextStyle(color: Color(0xFF64748B)),
+                    )
+                  else
+                    ...existing.map(
+                      (line) => ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          '${line['name'] ?? 'Ingredient'} — ${line['quantityPerServing']} ${line['unit'] ?? ''}',
+                        ),
+                        trailing: IconButton(
+                          icon: const Icon(Icons.delete_outline, size: 18),
+                          onPressed: () => setDlg(() => existing.remove(line)),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFFD92D20),
+              ),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Save Recipe'),
+            ),
+          ],
+        ),
+      ),
+    );
+    qtyCtrl.dispose();
+    if (save != true) return;
+    try {
+      await RestaurantApi.updateMenuItemRecipe(
+        '${dish['_id']}',
+        existing
+            .map(
+              (e) => {
+                'inventoryId': e['inventoryId'],
+                'quantityPerServing': e['quantityPerServing'],
+              },
+            )
+            .toList(),
+      );
+      await _load();
+      if (mounted) _message('Recipe saved! Auto-deduction active for ${dish['name']}.');
+    } catch (e) {
+      if (mounted) _message(RestaurantApi.messageFor(e));
+    }
+  }
+
+  Widget _recipeBomView() => Container(
+    padding: const EdgeInsets.all(18),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(14),
+      border: Border.all(color: const Color(0xFFE2E8F0)),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Recipe Management (Auto-Consumption BOM)',
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 4),
+        const Text(
+          'Map each menu dish to raw materials. When orders are prepared in Kitchen, stock auto-deducts.',
+          style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
+        ),
+        const SizedBox(height: 12),
+        if (menu.isEmpty)
+          const Text('No menu dishes found.')
+        else
+          ...menu.map((dish) {
+            final rec = (dish['recipe'] as List? ?? const []);
+            final cat = dish['categoryId'] is Map
+                ? '${dish['categoryId']['name'] ?? ''}'
+                : '';
+            return Container(
+              margin: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF8FAFC),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${dish['name'] ?? ''}',
+                          style: const TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                        Text(
+                          '${cat.isNotEmpty ? '$cat · ' : ''}${rec.isEmpty ? 'No recipe mapped' : '${rec.length} ingredient(s) linked (Auto-deduct ON)'}',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: rec.isEmpty
+                                ? const Color(0xFF64748B)
+                                : const Color(0xFF15803D),
+                            fontWeight: rec.isEmpty
+                                ? FontWeight.w500
+                                : FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => _editRecipeDialog(dish),
+                    icon: const Icon(Icons.edit_outlined, size: 15),
+                    label: Text(rec.isEmpty ? 'Add Recipe' : 'Edit Recipe'),
+                  ),
+                ],
+              ),
+            );
+          }),
+      ],
+    ),
+  );
 
   Widget _invStatCard({
     required double width,

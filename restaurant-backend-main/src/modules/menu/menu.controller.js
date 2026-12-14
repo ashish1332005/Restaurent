@@ -86,7 +86,14 @@ exports.getMenuItems = async (req, res, next) => {
         if (branchId) await assertBranchAccess(req.user, branchId);
         const query = branchId ? { branchId } : {};
         if (req.query.categoryId) query.categoryId = req.query.categoryId;
-        const menuItems = await MenuItem.find(query).sort({ displayOrder: 1, name: 1 }).populate('categoryId', 'name nameHi');
+        await MenuItem.updateMany(
+            { ...(branchId ? { branchId } : {}), isAvailable: false, availableAt: { $ne: null, $lte: new Date() } },
+            { $set: { isAvailable: true, availableAt: null } }
+        ).catch(() => {});
+        const menuItems = await MenuItem.find(query)
+            .sort({ displayOrder: 1, name: 1 })
+            .populate('categoryId', 'name nameHi')
+            .populate('recipe.inventoryId', 'ingredientName unit quantity threshold');
         res.status(200).json({ success: true, count: menuItems.length, data: menuItems });
     } catch (error) { next(error); }
 };
@@ -144,7 +151,7 @@ exports.updateMenuItem = async (req, res, next) => {
         if (effectivePublishStatus === 'Scheduled' && !effectivePublishAt) {
             return res.status(400).json({ success: false, message: 'Scheduled menu items require a publish date' });
         }
-        for (const key of ['categoryId', 'subCategoryId', 'itemType', 'name', 'nameHi', 'description', 'descriptionHi', 'basePrice', 'displayOrder', 'variants', 'modifiers', 'image', 'imageUrl', 'isVeg', 'spiceLevel', 'dietaryTags', 'allergens', 'isAvailable', 'publishStatus', 'publishAt', 'isFeatured', 'isPopular', 'preparationTime', 'thaliConfig', 'availabilitySchedule', 'nutritionalInfo', 'discount', 'taxRate']) if (req.body[key] !== undefined) updates[key] = req.body[key];
+        for (const key of ['categoryId', 'subCategoryId', 'itemType', 'name', 'nameHi', 'description', 'descriptionHi', 'basePrice', 'areaPrices', 'displayOrder', 'variants', 'modifiers', 'image', 'imageUrl', 'isVeg', 'spiceLevel', 'dietaryTags', 'allergens', 'isAvailable', 'publishStatus', 'publishAt', 'isFeatured', 'isPopular', 'preparationTime', 'thaliConfig', 'availabilitySchedule', 'nutritionalInfo', 'discount', 'taxRate']) if (req.body[key] !== undefined) updates[key] = req.body[key];
         if (effectivePublishStatus !== 'Scheduled') updates.publishAt = null;
         const before = snapshot(item);
         const updated = await MenuItem.findByIdAndUpdate(item._id, updates, { new: true, runValidators: true }).populate('categoryId', 'name nameHi');
@@ -161,8 +168,23 @@ exports.setMenuItemAvailability = async (req, res, next) => {
         await assertBranchAccess(req.user, item.branchId);
         const before = snapshot(item);
         item.isAvailable = req.body.isAvailable;
+        if (req.body.isAvailable) {
+            item.availableAt = null;
+        } else {
+            const durationHours = Number(req.body.durationHours || 0);
+            if (req.body.untilNextDay) {
+                const next = new Date();
+                next.setDate(next.getDate() + 1);
+                next.setHours(6, 0, 0, 0);
+                item.availableAt = next;
+            } else if (Number.isFinite(durationHours) && durationHours > 0) {
+                item.availableAt = new Date(Date.now() + durationHours * 60 * 60 * 1000);
+            } else {
+                item.availableAt = null;
+            }
+        }
         await item.save();
-        await recordMenuAudit({ user: req.user, branchId: item.branchId, resourceType: 'MenuItem', resourceId: item._id, action: 'Updated', summary: `Availability set to ${item.isAvailable}`, before, after: item });
+        await recordMenuAudit({ user: req.user, branchId: item.branchId, resourceType: 'MenuItem', resourceId: item._id, action: 'Updated', summary: `Availability set to ${item.isAvailable}${item.availableAt ? ` until ${item.availableAt.toISOString()}` : ''}`, before, after: item });
         res.status(200).json({ success: true, data: item });
     } catch (error) { next(error); }
 };

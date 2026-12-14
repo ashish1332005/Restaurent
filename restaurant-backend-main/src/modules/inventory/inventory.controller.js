@@ -1,5 +1,6 @@
 ﻿const Inventory = require('../../models/Inventory.model');
 const InventoryMovement = require('../../models/InventoryMovement.model');
+const PurchaseOrder = require('../../models/PurchaseOrder.model');
 const { assertBranchAccess, isSuperAdmin } = require('../../utils/access-scope');
 
 const getRequestedBranchId = (req) => req.body?.branchId || req.query?.branchId || req.user.branchId;
@@ -74,5 +75,109 @@ exports.getMovements = async (req, res, next) => {
         if (req.query.inventoryId) query.inventoryId = req.query.inventoryId;
         const records = await InventoryMovement.find(query).populate('createdBy', 'name').sort({ createdAt: -1 }).limit(300).lean();
         res.status(200).json({ success: true, count: records.length, data: records });
+    } catch (error) { next(error); }
+};
+
+const round2 = (v) => Math.round(Number(v || 0) * 100) / 100;
+
+const receivePoLinesIntoStock = async (po, userId) => {
+    for (const line of po.items || []) {
+        const inventory = await Inventory.findOneAndUpdate(
+            { branchId: po.branchId, ingredientName: line.ingredientName },
+            {
+                $inc: { quantity: line.quantity },
+                $setOnInsert: { branchId: po.branchId, ingredientName: line.ingredientName, unit: line.unit, threshold: 10 }
+            },
+            { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }
+        );
+        await InventoryMovement.create({
+            branchId: po.branchId,
+            inventoryId: inventory._id,
+            ingredientName: inventory.ingredientName,
+            type: 'Purchase',
+            quantityDelta: line.quantity,
+            balanceAfter: inventory.quantity,
+            unit: inventory.unit,
+            reason: `PO ${po.poNumber} from ${po.vendorName}`,
+            createdBy: userId
+        });
+    }
+};
+
+exports.getPurchaseOrders = async (req, res, next) => {
+    try {
+        const branchId = getRequestedBranchId(req);
+        if (!branchId && !isSuperAdmin(req.user)) return res.status(400).json({ success: false, message: 'branchId is required' });
+        if (branchId) await assertBranchAccess(req.user, branchId);
+        const orders = await PurchaseOrder.find(branchId ? { branchId } : {}).sort({ createdAt: -1 }).limit(100).lean();
+        res.status(200).json({ success: true, count: orders.length, data: orders });
+    } catch (error) { next(error); }
+};
+
+exports.createPurchaseOrder = async (req, res, next) => {
+    try {
+        const branchId = getRequestedBranchId(req);
+        if (!branchId) return res.status(400).json({ success: false, message: 'branchId is required' });
+        await assertBranchAccess(req.user, branchId);
+
+        const vendorName = String(req.body.vendorName || '').trim().slice(0, 120);
+        if (!vendorName) return res.status(400).json({ success: false, message: 'Vendor name is required' });
+        const rawItems = Array.isArray(req.body.items) ? req.body.items : [];
+        if (!rawItems.length) return res.status(400).json({ success: false, message: 'Add at least one raw material item' });
+
+        const items = rawItems.map((entry) => {
+            const ingredientName = String(entry.ingredientName || '').trim().slice(0, 100);
+            const quantity = Number(entry.quantity || 0);
+            const unit = String(entry.unit || 'kg').trim().slice(0, 20);
+            const unitPrice = Math.max(0, Number(entry.unitPrice || 0));
+            const amount = round2(quantity * unitPrice);
+            return { inventoryId: entry.inventoryId || null, ingredientName, quantity, unit, unitPrice, amount };
+        }).filter((e) => e.ingredientName && e.quantity > 0);
+
+        if (!items.length) return res.status(400).json({ success: false, message: 'Valid raw material items are required' });
+
+        const subTotal = round2(items.reduce((s, e) => s + e.amount, 0));
+        const deliveryCharges = Math.max(0, round2(req.body.deliveryCharges || 0));
+        const grandTotal = round2(subTotal + deliveryCharges);
+        const receiveNow = Boolean(req.body.receiveNow);
+        const poNumber = `PO-${Date.now().toString().slice(-6)}`;
+
+        const po = await PurchaseOrder.create({
+            branchId,
+            poNumber,
+            vendorName,
+            vendorPhone: String(req.body.vendorPhone || '').trim().slice(0, 20),
+            items,
+            subTotal,
+            deliveryCharges,
+            grandTotal,
+            status: receiveNow ? 'Received' : 'Pending',
+            receivedAt: receiveNow ? new Date() : null,
+            notes: String(req.body.notes || '').trim().slice(0, 300),
+            createdBy: req.user._id,
+            createdByName: req.user.name || 'Owner'
+        });
+
+        if (receiveNow) {
+            await receivePoLinesIntoStock(po, req.user._id);
+        }
+
+        res.status(201).json({ success: true, data: po });
+    } catch (error) { next(error); }
+};
+
+exports.receivePurchaseOrder = async (req, res, next) => {
+    try {
+        const po = await PurchaseOrder.findById(req.params.id);
+        if (!po) return res.status(404).json({ success: false, message: 'Purchase order not found' });
+        await assertBranchAccess(req.user, po.branchId);
+        if (po.status === 'Received') return res.status(409).json({ success: false, message: 'Purchase order is already received' });
+
+        await receivePoLinesIntoStock(po, req.user._id);
+        po.status = 'Received';
+        po.receivedAt = new Date();
+        await po.save();
+
+        res.status(200).json({ success: true, data: po });
     } catch (error) { next(error); }
 };

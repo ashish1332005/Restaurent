@@ -2372,6 +2372,14 @@ class AdminOperationsPanel extends StatelessWidget {
     final price = TextEditingController(text: '${item?['basePrice'] ?? ''}');
     final tax = TextEditingController(text: '${item?['taxRate'] ?? 5}');
     final discount = TextEditingController(text: '${item?['discount'] ?? 0}');
+    final existingAreas = <String, String>{};
+    for (final ap in ((item?['areaPrices'] as List?) ?? const []).whereType<Map>()) {
+      final k = '${ap['area'] ?? ''}'.trim();
+      if (k.isNotEmpty) existingAreas[k.toLowerCase()] = '${ap['price'] ?? ''}';
+    }
+    final acPrice = TextEditingController(text: existingAreas['ac'] ?? '');
+    final terracePrice = TextEditingController(text: existingAreas['terrace'] ?? '');
+    final deliveryPrice = TextEditingController(text: existingAreas['delivery'] ?? '');
     final variantItems = <Map<String, dynamic>>[
       ...((item?['variants'] as List?) ?? const []).whereType<Map>().map(
         (entry) => Map<String, dynamic>.from(entry),
@@ -2723,6 +2731,53 @@ class AdminOperationsPanel extends StatelessWidget {
                                 itemType = value ?? 'Dish';
                               });
                             },
+                          ),
+                          ExpansionTile(
+                            tilePadding: EdgeInsets.zero,
+                            title: const Text('Area-wise pricing (AC / Terrace / Delivery)'),
+                            subtitle: const Text(
+                              'Optional custom price by dining area or delivery',
+                            ),
+                            children: [
+                              const SizedBox(height: 6),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: TextField(
+                                      controller: acPrice,
+                                      keyboardType: TextInputType.number,
+                                      decoration: const InputDecoration(
+                                        labelText: 'AC Hall (₹)',
+                                        isDense: true,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: TextField(
+                                      controller: terracePrice,
+                                      keyboardType: TextInputType.number,
+                                      decoration: const InputDecoration(
+                                        labelText: 'Terrace (₹)',
+                                        isDense: true,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: TextField(
+                                      controller: deliveryPrice,
+                                      keyboardType: TextInputType.number,
+                                      decoration: const InputDecoration(
+                                        labelText: 'Delivery (₹)',
+                                        isDense: true,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                            ],
                           ),
                           ExpansionTile(
                             tilePadding: EdgeInsets.zero,
@@ -3341,6 +3396,14 @@ class AdminOperationsPanel extends StatelessWidget {
       'descriptionHi': descriptionHi.text.trim(),
       'imageUrl': imageUrl,
       'basePrice': basePrice,
+      'areaPrices': [
+        if (double.tryParse(acPrice.text.trim()) != null)
+          {'area': 'AC', 'price': double.parse(acPrice.text.trim())},
+        if (double.tryParse(terracePrice.text.trim()) != null)
+          {'area': 'Terrace', 'price': double.parse(terracePrice.text.trim())},
+        if (double.tryParse(deliveryPrice.text.trim()) != null)
+          {'area': 'Delivery', 'price': double.parse(deliveryPrice.text.trim())},
+      ],
       'taxRate': double.tryParse(tax.text) ?? 0,
       'discount': double.tryParse(discount.text) ?? 0,
       'variants': variantItems,
@@ -3805,9 +3868,87 @@ class AdminOperationsPanel extends StatelessWidget {
     Map<String, dynamic> item,
     bool value,
   ) async {
+    int? durationHours;
+    bool untilNextDay = false;
+    if (!value) {
+      String choice = '2h';
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => StatefulBuilder(
+          builder: (_, setDlg) => AlertDialog(
+            title: Text('Mark "${item['name']}" Out of Stock'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Choose when this item should automatically turn back ON:',
+                  style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    ('2h', '2 Hours'),
+                    ('4h', '4 Hours'),
+                    ('24h', '24 Hours'),
+                    ('next', 'Next Business Day'),
+                    ('manual', 'Until I turn ON'),
+                  ].map((opt) {
+                    final sel = choice == opt.$1;
+                    return ChoiceChip(
+                      label: Text(opt.$2),
+                      selected: sel,
+                      selectedColor: const Color(0xFFD92D20),
+                      labelStyle: TextStyle(
+                        color: sel ? Colors.white : const Color(0xFF1F2937),
+                        fontWeight: FontWeight.w700,
+                      ),
+                      onSelected: (_) => setDlg(() => choice = opt.$1),
+                    );
+                  }).toList(),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFFD92D20),
+                ),
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Save Changes'),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (ok != true) return;
+      if (choice == '2h') durationHours = 2;
+      if (choice == '4h') durationHours = 4;
+      if (choice == '24h') durationHours = 24;
+      if (choice == 'next') untilNextDay = true;
+    }
     try {
-      await RestaurantApi.setMenuItemAvailability('${item['_id']}', value);
+      await RestaurantApi.setMenuItemAvailability(
+        '${item['_id']}',
+        value,
+        durationHours: durationHours,
+        untilNextDay: untilNextDay,
+      );
       reload();
+      if (context.mounted) {
+        _message(
+          context,
+          value
+              ? '${item['name']} is now IN STOCK.'
+              : '${item['name']} marked Out of Stock${durationHours != null ? ' for ${durationHours}h' : untilNextDay ? ' until next business day' : ''}.',
+        );
+      }
     } catch (error) {
       if (context.mounted) _message(context, RestaurantApi.messageFor(error));
     }

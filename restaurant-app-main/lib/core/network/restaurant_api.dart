@@ -222,11 +222,51 @@ class RestaurantApi {
   ) async => _client.patch<void>('/menu/items/$id', data: body);
   static Future<void> setMenuItemAvailability(
     String id,
-    bool isAvailable,
-  ) async => _client.patch<void>(
+    bool isAvailable, {
+    int? durationHours,
+    bool untilNextDay = false,
+  }) async => _client.patch<void>(
     '/menu/items/$id/availability',
-    data: {'isAvailable': isAvailable},
+    data: {
+      'isAvailable': isAvailable,
+      if (durationHours != null && durationHours > 0)
+        'durationHours': durationHours,
+      if (untilNextDay) 'untilNextDay': true,
+    },
   );
+
+  static Future<void> updateMenuItemRecipe(
+    String id,
+    List<Map<String, dynamic>> recipe,
+  ) async => _client.patch<void>(
+    '/menu/items/$id/recipe',
+    data: {'recipe': recipe},
+  );
+
+  static Future<List<Map<String, dynamic>>> getPurchaseOrders({
+    String? branchId,
+  }) async {
+    final response = await _client.get<Map<String, dynamic>>(
+      '/inventory/purchase-orders',
+      queryParameters: branchId == null ? null : {'branchId': branchId},
+    );
+    return _records(response.data);
+  }
+
+  static Future<Map<String, dynamic>> createPurchaseOrder(
+    Map<String, dynamic> body,
+  ) async {
+    final response = await _client.post<Map<String, dynamic>>(
+      '/inventory/purchase-orders',
+      data: body,
+    );
+    return Map<String, dynamic>.from(
+      response.data?['data'] as Map? ?? const {},
+    );
+  }
+
+  static Future<void> receivePurchaseOrder(String id) async =>
+      _client.post<void>('/inventory/purchase-orders/$id/receive');
   static Future<void> deleteMenuItem(String id) async =>
       _client.delete<void>('/menu/items/$id');
 
