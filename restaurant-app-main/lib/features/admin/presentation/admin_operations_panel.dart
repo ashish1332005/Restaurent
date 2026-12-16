@@ -168,6 +168,7 @@ class AdminOperationsPanel extends StatelessWidget {
           final s = (order['status'] ?? '').toString();
           final p = (order['paymentStatus'] ?? '').toString();
           final src = (order['source'] ?? '').toString();
+          final agg = (order['aggregator'] ?? 'Direct').toString();
           if (selectedFilter == 'All') return true;
           if (selectedFilter == 'Active') return !['Paid', 'Cancelled'].contains(s);
           if (selectedFilter == 'Ready') return s == 'Ready';
@@ -175,6 +176,9 @@ class AdminOperationsPanel extends StatelessWidget {
           if (selectedFilter == 'Served') return s == 'Served';
           if (selectedFilter == 'Unpaid') return p != 'Paid' && s != 'Cancelled';
           if (selectedFilter == 'QR') return src == 'CustomerQR';
+          if (selectedFilter == 'Online') {
+            return agg == 'Zomato' || agg == 'Swiggy' || order['orderType'] == 'Delivery';
+          }
           return true;
         }).toList();
 
@@ -242,6 +246,12 @@ class AdminOperationsPanel extends StatelessWidget {
                             isSelected: selectedFilter == 'QR',
                             onTap: () => setOrderFilter(() => selectedFilter = 'QR'),
                           ),
+                        _orderFilterChip(
+                          label: '🛵 Online / Delivery',
+                          value: 'Online',
+                          isSelected: selectedFilter == 'Online',
+                          onTap: () => setOrderFilter(() => selectedFilter = 'Online'),
+                        ),
                       ],
                     ),
                   ),
@@ -705,6 +715,13 @@ class AdminOperationsPanel extends StatelessWidget {
                               ? HospitalityColors.leaf
                               : HospitalityColors.saffron,
                         ),
+                        if ('${order['aggregator'] ?? 'Direct'}' != 'Direct')
+                          _orderChip(
+                            '${order['aggregator']}${'${order['aggregatorOrderId'] ?? ''}'.isNotEmpty ? ' #${order['aggregatorOrderId']}' : ''}',
+                            '${order['aggregator']}' == 'Zomato'
+                                ? const Color(0xFFE23744)
+                                : const Color(0xFFFC8019),
+                          ),
                       ],
                     ),
                   ),

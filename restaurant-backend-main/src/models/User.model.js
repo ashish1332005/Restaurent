@@ -118,6 +118,14 @@ const userSchema = new mongoose.Schema({
     phoneVerified: {
         type: Boolean,
         default: false
+    },
+    permissions: {
+        canGiveDiscount: { type: Boolean, default: true },
+        canCancelOrder: { type: Boolean, default: true },
+        canHoldOrder: { type: Boolean, default: true },
+        canPrintBill: { type: Boolean, default: true },
+        canViewReports: { type: Boolean, default: false },
+        canManageCashRegister: { type: Boolean, default: false }
     }
 }, {
     timestamps: true

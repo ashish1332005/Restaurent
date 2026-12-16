@@ -220,6 +220,8 @@ exports.createOrder = async (req, res, next) => {
             customerName: String(req.body.customerName || '').trim().slice(0, 80),
             customerPhone: String(req.body.customerPhone || '').replace(/\D/g, '').slice(-10),
             orderType: resolvedOrderType,
+            aggregator: ['Direct', 'Zomato', 'Swiggy', 'Other'].includes(String(req.body.aggregator || '')) ? String(req.body.aggregator) : 'Direct',
+            aggregatorOrderId: String(req.body.aggregatorOrderId || '').trim().slice(0, 60),
             items,
             subTotal,
             tax,

@@ -93,6 +93,23 @@ exports.updateUser = async (req, res, next) => {
         for (const field of ['name', 'phone', 'email', 'status']) {
             if (req.body[field] !== undefined) updates[field] = req.body[field];
         }
+        if (req.body.permissions && typeof req.body.permissions === 'object') {
+            const allowedPermKeys = [
+                'canGiveDiscount',
+                'canCancelOrder',
+                'canHoldOrder',
+                'canPrintBill',
+                'canViewReports',
+                'canManageCashRegister'
+            ];
+            const cleanPerms = {};
+            for (const key of allowedPermKeys) {
+                if (typeof req.body.permissions[key] === 'boolean') {
+                    cleanPerms[`permissions.${key}`] = req.body.permissions[key];
+                }
+            }
+            Object.assign(updates, cleanPerms);
+        }
         if (req.body.password !== undefined) {
             const password = String(req.body.password || '');
             if (password.length < 6 || password.length > 72) {

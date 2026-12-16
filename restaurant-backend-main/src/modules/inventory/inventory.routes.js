@@ -1,4 +1,4 @@
-﻿const express = require('express');
+const express = require('express');
 const { getInventory, updateStock, getMovements, getPurchaseOrders, createPurchaseOrder, receivePurchaseOrder } = require('./inventory.controller');
 const { protect } = require('../../middlewares/auth.middleware');
 const { authorize } = require('../../middlewares/rbac.middleware');

@@ -63,6 +63,16 @@ const orderSchema = new mongoose.Schema({
         enum: ['Dine-In', 'Takeaway', 'Delivery'],
         default: 'Dine-In'
     },
+    aggregator: {
+        type: String,
+        enum: ['Direct', 'Zomato', 'Swiggy', 'Other'],
+        default: 'Direct'
+    },
+    aggregatorOrderId: {
+        type: String,
+        trim: true,
+        default: ''
+    },
     items: {
         type: [orderItemSchema],
         validate: {

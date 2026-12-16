@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../core/network/restaurant_api.dart';
+import '../../../core/services/offline_pos_queue.dart';
 import '../../../core/services/receipt_print_service.dart';
 import '../../../core/storage/local_storage.dart';
 import '../../../core/theme/hospitality_theme.dart';
@@ -38,10 +39,14 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
   final discount = TextEditingController(text: '0');
   final customerName = TextEditingController();
   final customerPhone = TextEditingController();
+  final aggregatorOrderId = TextEditingController();
   String? tableId;
   String orderType = 'Dine-In';
+  String aggregator = 'Direct';
   bool complimentary = false;
   bool busy = false;
+  int offlineCount = 0;
+  bool syncingOffline = false;
   String selectedCategory = 'all';
   bool vegOnly = false;
 
@@ -49,6 +54,31 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
   void initState() {
     super.initState();
     _syncInitialTable(widget.initialTableId);
+    _refreshOfflineCount();
+  }
+
+  Future<void> _refreshOfflineCount() async {
+    final pending = await OfflinePosQueue.getPending();
+    if (mounted) setState(() => offlineCount = pending.length);
+  }
+
+  Future<void> _syncOfflineQueue() async {
+    if (syncingOffline) return;
+    setState(() => syncingOffline = true);
+    try {
+      final synced = await OfflinePosQueue.syncAll();
+      await _refreshOfflineCount();
+      if (synced > 0) widget.reload();
+      if (mounted) {
+        _message(
+          synced > 0
+              ? 'Synced $synced offline order(s) to cloud!'
+              : 'Still offline or unable to sync right now.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => syncingOffline = false);
+    }
   }
 
   @override
@@ -449,6 +479,7 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
     discount.dispose();
     customerName.dispose();
     customerPhone.dispose();
+    aggregatorOrderId.dispose();
     super.dispose();
   }
 
@@ -1287,6 +1318,52 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
                 ),
             ],
           ),
+          if (offlineCount > 0) ...[
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFFBEB),
+                borderRadius: BorderRadius.circular(9),
+                border: Border.all(color: const Color(0xFFFCD34D)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.cloud_off_rounded,
+                    size: 16,
+                    color: Color(0xFFB45309),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      '$offlineCount Offline Order(s) Pending Sync',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF92400E),
+                      ),
+                    ),
+                  ),
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFFD97706),
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                    ),
+                    onPressed: syncingOffline ? null : _syncOfflineQueue,
+                    child: Text(
+                      syncingOffline ? 'Syncing...' : 'Sync Now',
+                      style: const TextStyle(fontSize: 11.5),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           if (heldOrders.isNotEmpty) ...[
             const SizedBox(height: 8),
             Wrap(
@@ -1462,6 +1539,43 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
             ],
           ),
         ),
+        if (orderType == 'Delivery') ...[
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: ['Direct', 'Zomato', 'Swiggy'].map((src) {
+              final sel = aggregator == src;
+              final activeColor = src == 'Zomato'
+                  ? const Color(0xFFE23744)
+                  : src == 'Swiggy'
+                  ? const Color(0xFFFC8019)
+                  : const Color(0xFF1F2937);
+              return ChoiceChip(
+                label: Text(src),
+                selected: sel,
+                selectedColor: activeColor,
+                labelStyle: TextStyle(
+                  color: sel ? Colors.white : const Color(0xFF374151),
+                  fontWeight: FontWeight.w800,
+                  fontSize: 12,
+                ),
+                onSelected: (_) => setState(() => aggregator = src),
+              );
+            }).toList(),
+          ),
+          if (aggregator != 'Direct') ...[
+            const SizedBox(height: 8),
+            TextField(
+              controller: aggregatorOrderId,
+              decoration: InputDecoration(
+                labelText: '$aggregator Order ID (optional)',
+                isDense: true,
+                border: const OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ],
         if (orderType == 'Dine-In') ...[
           const SizedBox(height: 10),
           HeadlessSelectField<String?>(
@@ -1907,27 +2021,32 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
       payment = await _paymentDialog();
       if (payment == null) return;
     }
+    final orderPayload = {
+      'branchId': widget.branchId,
+      'tableId': orderType == 'Dine-In' ? tableId : null,
+      'orderType': orderType,
+      'aggregator': orderType == 'Delivery' ? aggregator : 'Direct',
+      'aggregatorOrderId': orderType == 'Delivery'
+          ? aggregatorOrderId.text.trim()
+          : '',
+      'complimentary': complimentary,
+      'customerName': customerName.text.trim(),
+      'customerPhone': customerPhone.text.trim(),
+      'manualDiscount': manualDiscount,
+      'items': cart.values
+          .map(
+            (line) => {
+              'menuItem': line.item['_id'],
+              'quantity': line.quantity,
+              'selectedVariant': line.variant,
+              'selectedAddOns': line.addOns,
+            },
+          )
+          .toList(),
+    };
     setState(() => busy = true);
     try {
-      final order = await RestaurantApi.createOrder({
-        'branchId': widget.branchId,
-        'tableId': orderType == 'Dine-In' ? tableId : null,
-        'orderType': orderType,
-        'complimentary': complimentary,
-        'customerName': customerName.text.trim(),
-        'customerPhone': customerPhone.text.trim(),
-        'manualDiscount': manualDiscount,
-        'items': cart.values
-            .map(
-              (line) => {
-                'menuItem': line.item['_id'],
-                'quantity': line.quantity,
-                'selectedVariant': line.variant,
-                'selectedAddOns': line.addOns,
-              },
-            )
-            .toList(),
-      });
+      final order = await RestaurantApi.createOrder(orderPayload);
       final orderId = '${order['_id'] ?? ''}';
       Map<String, dynamic>? bill;
       if (pay && !complimentary && payment != null) {
@@ -1969,7 +2088,38 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
             : 'KOT sent to kitchen.',
       );
     } catch (error) {
-      if (mounted) _message(RestaurantApi.messageFor(error));
+      final msg = RestaurantApi.messageFor(error).toLowerCase();
+      final isOfflineErr =
+          msg.contains('socket') ||
+          msg.contains('connection') ||
+          msg.contains('network') ||
+          msg.contains('timeout') ||
+          msg.contains('failed host') ||
+          msg.contains('xmlhttprequest');
+      if (isOfflineErr) {
+        await OfflinePosQueue.enqueue(
+          orderPayload: orderPayload,
+          paymentPayload: (pay && !complimentary) ? payment : null,
+          total: total,
+        );
+        await _refreshOfflineCount();
+        if (mounted) {
+          setState(() {
+            cart.clear();
+            discount.text = '0';
+            complimentary = false;
+            customerName.clear();
+            customerPhone.clear();
+            aggregatorOrderId.clear();
+            tableId = null;
+          });
+          _message(
+            'Offline Mode: Order saved locally! Tap "Sync Now" when internet returns.',
+          );
+        }
+      } else if (mounted) {
+        _message(RestaurantApi.messageFor(error));
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }

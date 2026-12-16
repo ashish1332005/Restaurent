@@ -1,4 +1,4 @@
-﻿const Inventory = require('../../models/Inventory.model');
+const Inventory = require('../../models/Inventory.model');
 const InventoryMovement = require('../../models/InventoryMovement.model');
 const PurchaseOrder = require('../../models/PurchaseOrder.model');
 const { assertBranchAccess, isSuperAdmin } = require('../../utils/access-scope');

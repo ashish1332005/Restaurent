@@ -268,13 +268,28 @@ class _AdminStaffPanelState extends State<AdminStaffPanel> {
           _detail(Icons.phone_outlined, '${user['phone'] ?? '—'}'),
           _detail(Icons.email_outlined, '${user['email'] ?? 'No email'}'),
           const SizedBox(height: 10),
-          SizedBox(
-            width: double.infinity,
-            child: OutlinedButton.icon(
-              onPressed: () => _staffDialog(user: user),
-              icon: const Icon(Icons.edit_outlined),
-              label: const Text('Edit staff'),
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => _staffDialog(user: user),
+                  icon: const Icon(Icons.edit_outlined, size: 17),
+                  label: const Text('Edit'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFFD92D20),
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: () => _permissionsDialog(user),
+                  icon: const Icon(Icons.verified_user_outlined, size: 17),
+                  label: const Text('Rights'),
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -448,6 +463,89 @@ class _AdminStaffPanelState extends State<AdminStaffPanel> {
       await _load();
       if (mounted)
         _message(editing ? 'Staff updated.' : 'Staff account created.');
+    } catch (e) {
+      if (mounted) _message(RestaurantApi.messageFor(e));
+    }
+  }
+
+  Future<void> _permissionsDialog(Map<String, dynamic> user) async {
+    final existing = user['permissions'] is Map
+        ? Map<String, dynamic>.from(user['permissions'] as Map)
+        : <String, dynamic>{};
+    final perms = <String, bool>{
+      'canGiveDiscount': existing['canGiveDiscount'] != false,
+      'canCancelOrder': existing['canCancelOrder'] != false,
+      'canHoldOrder': existing['canHoldOrder'] != false,
+      'canPrintBill': existing['canPrintBill'] != false,
+      'canViewReports': existing['canViewReports'] == true,
+      'canManageCashRegister': existing['canManageCashRegister'] == true,
+    };
+    const labels = <String, (String, String)>{
+      'canGiveDiscount': ('Allow Manual Discounts', 'Can apply POS bill discounts or complimentary'),
+      'canCancelOrder': ('Allow Order / KOT Cancel', 'Can void or cancel active kitchen orders'),
+      'canHoldOrder': ('Allow Hold / Recall Order', 'Can park and resume POS bills'),
+      'canPrintBill': ('Allow Print Bill & KOT', 'Can print 80mm receipts & WhatsApp eBills'),
+      'canViewReports': ('Access Sales & GST Reports', 'Can open Executive Dashboard & Reports'),
+      'canManageCashRegister': ('Manage Cash Register (Z-Report)', 'Can open/close shift & add petty expenses'),
+    };
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (_, setDlg) => AlertDialog(
+          title: Text('User Rights · ${user['name'] ?? 'Staff'}'),
+          content: SizedBox(
+            width: 440,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: labels.entries.map((entry) {
+                  final k = entry.key;
+                  final info = entry.value;
+                  return CheckboxListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    activeColor: const Color(0xFFD92D20),
+                    value: perms[k] ?? false,
+                    title: Text(
+                      info.$1,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13.5,
+                      ),
+                    ),
+                    subtitle: Text(
+                      info.$2,
+                      style: const TextStyle(fontSize: 11.5),
+                    ),
+                    onChanged: (v) => setDlg(() => perms[k] = v ?? false),
+                  );
+                }).toList(),
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFFD92D20),
+              ),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Save Rights'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (saved != true) return;
+    try {
+      await RestaurantApi.updateStaffUser('${user['_id']}', {
+        'permissions': perms,
+      });
+      await _load();
+      if (mounted) _message('Permissions updated for ${user['name']}.');
     } catch (e) {
       if (mounted) _message(RestaurantApi.messageFor(e));
     }
