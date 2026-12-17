@@ -1,5 +1,5 @@
 const express = require('express');
-const { createOrder, getOrders, updateOrderStatus, createBill, getKotReceipt, getBillReceipt, getWhatsAppBill, getDailyDigest } = require('./orders.controller');
+const { createOrder, getOrders, updateOrderStatus, createBill, refundOrder, getKotReceipt, getBillReceipt, getWhatsAppBill, getDailyDigest } = require('./orders.controller');
 const { protect } = require('../../middlewares/auth.middleware');
 const { authorize } = require('../../middlewares/rbac.middleware');
 const { requireActiveSubscription } = require('../../middlewares/subscription.middleware');
@@ -20,6 +20,8 @@ router.route('/:id/status')
 
 router.route('/:id/bill')
     .post(authorize('Super Admin', 'Restaurant Admin', 'Manager', 'Cashier'), createBill);
+
+router.post('/:id/refund', authorize('Super Admin', 'Restaurant Admin', 'Manager'), refundOrder);
 
 router.get('/:id/kot-receipt', authorize('Super Admin', 'Restaurant Admin', 'Manager', 'Kitchen', 'Waiter'), getKotReceipt);
 router.get('/:id/bill-receipt', authorize('Super Admin', 'Restaurant Admin', 'Manager', 'Cashier', 'Waiter'), getBillReceipt);

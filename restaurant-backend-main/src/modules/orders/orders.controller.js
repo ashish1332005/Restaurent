@@ -484,9 +484,50 @@ exports.getBillReceipt = async (req, res, next) => {
 
         const { generateBillReceipt } = require('../../utils/thermal-printer');
         const width = req.query.width ? Number(req.query.width) : 80;
-        const receipt = generateBillReceipt(order, invoice, branch, restaurant, { width });
+        const reprint = String(req.query.reprint || '').toLowerCase() === 'true';
+        const receipt = generateBillReceipt(order, invoice, branch, restaurant, { width, reprint });
 
         res.status(200).json({ success: true, data: receipt });
+    } catch (error) { next(error); }
+};
+
+exports.refundOrder = async (req, res, next) => {
+    try {
+        const order = await Order.findById(req.params.id);
+        if (!order) return res.status(404).json({ success: false, message: 'Order not found' });
+        await assertBranchAccess(req.user, order.branchId);
+        if (order.paymentStatus === 'Refunded') {
+            return res.status(409).json({ success: false, message: 'Order has already been refunded' });
+        }
+        if (order.paymentStatus !== 'Paid') {
+            return res.status(409).json({ success: false, message: 'Only paid orders can be refunded' });
+        }
+        const reason = String(req.body.reason || '').trim().slice(0, 300);
+        if (!reason) {
+            return res.status(400).json({ success: false, message: 'Refund reason is required' });
+        }
+
+        const invoice = await Invoice.findOne({ orderId: order._id });
+        if (invoice) {
+            invoice.status = 'Refunded';
+            await invoice.save();
+        }
+        order.paymentStatus = 'Refunded';
+        order.cancelReason = `Refunded: ${reason}`;
+        await order.save();
+
+        await AuditLog.create({
+            branchId: order.branchId,
+            actorId: req.user.id,
+            actorName: req.user.name || 'Owner',
+            actorRole: req.user.role?.name || '',
+            action: 'ORDER_REFUNDED',
+            entityId: String(order._id),
+            amount: Number(order.total || 0),
+            reason
+        }).catch(() => {});
+
+        res.status(200).json({ success: true, message: 'Order refunded successfully', data: { order, invoice } });
     } catch (error) { next(error); }
 };
 

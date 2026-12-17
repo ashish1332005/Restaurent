@@ -187,3 +187,57 @@ exports.transferTable = async (req, res, next) => {
         next(error);
     }
 };
+
+exports.mergeTables = async (req, res, next) => {
+    try {
+        const targetId = req.params.id;
+        const rawSources = Array.isArray(req.body.sourceTableIds) ? req.body.sourceTableIds : [];
+        const sourceIds = [...new Set(rawSources.map((id) => String(id || '').trim()).filter((id) => id && id !== targetId))];
+        if (!mongoose.Types.ObjectId.isValid(targetId) || !sourceIds.length || sourceIds.some((id) => !mongoose.Types.ObjectId.isValid(id))) {
+            return res.status(400).json({ success: false, message: 'Provide a valid target table and at least one other source table to merge.' });
+        }
+
+        const targetTable = await Table.findById(targetId);
+        if (!targetTable) return res.status(404).json({ success: false, message: 'Target table not found.' });
+        await assertBranchAccess(req.user, targetTable.branchId);
+
+        const sourceTables = await Table.find({ _id: { $in: sourceIds }, branchId: targetTable.branchId });
+        if (sourceTables.length !== sourceIds.length) {
+            return res.status(400).json({ success: false, message: 'One or more source tables are invalid or outside this branch.' });
+        }
+
+        const moveResult = await Order.updateMany(
+            { tableId: { $in: sourceIds }, paymentStatus: 'Unpaid', status: { $ne: 'Cancelled' } },
+            { $set: { tableId: targetTable._id } }
+        );
+
+        await TableSession.updateMany(
+            { tableId: { $in: sourceIds }, status: 'Active' },
+            { $set: { status: 'Closed', closedAt: new Date() } }
+        );
+
+        await Table.updateMany({ _id: { $in: sourceIds } }, { $set: { status: 'Available' } });
+        targetTable.status = 'Occupied';
+        await targetTable.save();
+
+        const AuditLog = require('../../models/AuditLog.model');
+        await AuditLog.create({
+            branchId: targetTable.branchId,
+            actorId: req.user.id,
+            actorName: req.user.name || 'Staff',
+            actorRole: req.user.role?.name || '',
+            action: 'TABLE_MERGED',
+            entityId: String(targetTable._id),
+            amount: 0,
+            reason: `Merged ${sourceTables.map((t) => t.name).join(', ')} into ${targetTable.name} (${moveResult.modifiedCount} active order(s))`
+        }).catch(() => {});
+
+        res.status(200).json({
+            success: true,
+            message: `Merged ${sourceTables.map((t) => t.name).join(', ')} into ${targetTable.name}.`,
+            data: { targetTable, mergedFrom: sourceTables.map((t) => t.name), movedOrders: moveResult.modifiedCount }
+        });
+    } catch (error) {
+        next(error);
+    }
+};

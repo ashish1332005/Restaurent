@@ -100,6 +100,7 @@ app.use('/api/v1/service-requests', require('./modules/service-requests/service-
 app.use('/api/v1/attendance', require('./modules/attendance/attendance.routes'));
 app.use('/api/v1/cash-register', require('./modules/cash-register/cash-register.routes'));
 app.use('/api/v1/ai', require('./modules/ai-assistant/ai-assistant.routes'));
+app.use('/api/v1/reservations', require('./modules/reservations/reservations.routes'));
 
 app.get('/health', (req, res) => res.status(200).json({ success: true, status: 'ok', uptimeSeconds: Math.floor(process.uptime()) }));
 app.get('/ready', (req, res) => {

@@ -26,7 +26,9 @@ const auditLogSchema = new mongoose.Schema({
         type: String,
         enum: [
             'ORDER_CANCELLED',
+            'ORDER_REFUNDED',
             'MANUAL_DISCOUNT',
+            'TABLE_MERGED',
             'SHIFT_OPENED',
             'SHIFT_CLOSED',
             'PETTY_EXPENSE'

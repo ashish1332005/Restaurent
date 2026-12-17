@@ -774,6 +774,19 @@ class AdminOperationsPanel extends StatelessWidget {
                       label: const Text('WA', style: TextStyle(fontSize: 11.5)),
                     ),
                   ),
+                  if (payment == 'Paid') ...[
+                    const SizedBox(width: 6),
+                    OutlinedButton(
+                      onPressed: () => _refundOrderDialog(context, order),
+                      style: OutlinedButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        foregroundColor: const Color(0xFFD92D20),
+                        side: const BorderSide(color: Color(0xFFFCA5A5)),
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                      ),
+                      child: const Text('Refund', style: TextStyle(fontSize: 11.5)),
+                    ),
+                  ],
                 ],
               ),
             ],
@@ -4113,6 +4126,27 @@ class AdminOperationsPanel extends StatelessWidget {
                             style: TextStyle(fontWeight: FontWeight.w700),
                           ),
                         ),
+                        OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            foregroundColor: const Color(0xFF7C3AED),
+                            side: const BorderSide(color: Color(0xFFC4B5FD)),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(7),
+                            ),
+                          ),
+                          onPressed: () =>
+                              _openReservationsDialog(context, tables),
+                          icon: const Icon(Icons.event_seat_rounded, size: 16),
+                          label: const Text(
+                            'Reservations',
+                            style: TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                        ),
                         if (onOpenTablePos != null) ...[
                           FilledButton.icon(
                             style: FilledButton.styleFrom(
@@ -4335,6 +4369,7 @@ class AdminOperationsPanel extends StatelessWidget {
     final status = '${table['status'] ?? 'Available'}';
     final isRunning = runningOrders.isNotEmpty || status == 'Occupied';
     final isCleaning = !isRunning && status == 'Cleaning';
+    final isReserved = !isRunning && status == 'Reserved';
     final elapsedMins = oldestOrderAt != null
         ? DateTime.now().difference(oldestOrderAt).inMinutes.clamp(0, 999)
         : 0;
@@ -4350,6 +4385,10 @@ class AdminOperationsPanel extends StatelessWidget {
       bgColor = const Color(0xFFFEF08A);
       borderColor = const Color(0xFFEAB308);
       titleColor = const Color(0xFF713F12);
+    } else if (isReserved) {
+      bgColor = const Color(0xFFF3E8FF);
+      borderColor = const Color(0xFFA855F7);
+      titleColor = const Color(0xFF581C87);
     } else if (isCleaning) {
       bgColor = const Color(0xFFDBEAFE);
       borderColor = const Color(0xFF60A5FA);
@@ -4422,6 +4461,8 @@ class AdminOperationsPanel extends StatelessWidget {
                             _openTableQr(context, table);
                           } else if (v == 'shift') {
                             _transferTableDialog(context, table, allTables);
+                          } else if (v == 'merge') {
+                            _mergeTablesDialog(context, table, allTables);
                           } else if (v == 'edit') {
                             _editTable(context, table: table);
                           } else if (v == 'available') {
@@ -4439,11 +4480,16 @@ class AdminOperationsPanel extends StatelessWidget {
                             value: 'qr',
                             child: Text('Table QR Code'),
                           ),
-                          if (isRunning)
+                          if (isRunning) ...[
                             const PopupMenuItem(
                               value: 'shift',
                               child: Text('Shift Table'),
                             ),
+                            const PopupMenuItem(
+                              value: 'merge',
+                              child: Text('Merge Another Table Here'),
+                            ),
+                          ],
                           const PopupMenuItem(
                             value: 'available',
                             child: Text('Mark Available'),
@@ -5630,6 +5676,361 @@ class AdminOperationsPanel extends StatelessWidget {
     } catch (e) {
       if (context.mounted) _message(context, RestaurantApi.messageFor(e));
     }
+  }
+
+  Future<void> _refundOrderDialog(
+    BuildContext context,
+    Map<String, dynamic> order,
+  ) async {
+    final ctrl = TextEditingController();
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Refund Order #${_id(order['_id'])} (₹${order['total'] ?? 0})'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Marks the order & invoice as Refunded and logs it in the Owner Audit Log.',
+              style: TextStyle(fontSize: 12.5, color: Color(0xFF6B7280)),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: ctrl,
+              decoration: const InputDecoration(
+                labelText: 'Refund Reason *',
+                hintText: 'e.g. Wrong dish served / Double payment',
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFD92D20),
+            ),
+            onPressed: () {
+              final r = ctrl.text.trim();
+              if (r.isEmpty) return;
+              Navigator.pop(ctx, r);
+            },
+            child: const Text('Confirm Refund'),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
+    if (reason == null || reason.isEmpty) return;
+    try {
+      await RestaurantApi.refundOrder('${order['_id']}', reason);
+      reload();
+      if (context.mounted) _message(context, 'Order refunded & logged.');
+    } catch (e) {
+      if (context.mounted) _message(context, RestaurantApi.messageFor(e));
+    }
+  }
+
+  Future<void> _mergeTablesDialog(
+    BuildContext context,
+    Map<String, dynamic> targetTable,
+    List<Map<String, dynamic>> allTables,
+  ) async {
+    final targetId = '${targetTable['_id']}';
+    final candidates = allTables
+        .where((t) => '${t['_id']}' != targetId && t['status'] == 'Occupied')
+        .toList();
+    if (candidates.isEmpty) {
+      _message(context, 'No other occupied tables available to merge.');
+      return;
+    }
+    final selectedIds = <String>{};
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (_, setDlg) => AlertDialog(
+          title: Text('Merge Tables into ${targetTable['name']}'),
+          content: SizedBox(
+            width: 380,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: candidates.map((t) {
+                final id = '${t['_id']}';
+                return CheckboxListTile(
+                  dense: true,
+                  value: selectedIds.contains(id),
+                  title: Text('${t['name']} (${t['section'] ?? 'Main Hall'})'),
+                  onChanged: (v) => setDlg(
+                    () => v == true
+                        ? selectedIds.add(id)
+                        : selectedIds.remove(id),
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFFD92D20),
+              ),
+              onPressed: selectedIds.isEmpty
+                  ? null
+                  : () => Navigator.pop(ctx, true),
+              child: const Text('Merge Bills'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ok != true || selectedIds.isEmpty) return;
+    try {
+      await RestaurantApi.mergeTables(targetId, selectedIds.toList());
+      reload();
+      if (context.mounted) {
+        _message(context, 'Tables merged into ${targetTable['name']}.');
+      }
+    } catch (e) {
+      if (context.mounted) _message(context, RestaurantApi.messageFor(e));
+    }
+  }
+
+  Future<void> _openReservationsDialog(
+    BuildContext context,
+    List<Map<String, dynamic>> tables,
+  ) async {
+    if (branchId == null) return;
+    List<Map<String, dynamic>> bookings = [];
+    bool loadingRes = true;
+    final nameCtrl = TextEditingController();
+    final phoneCtrl = TextEditingController();
+    final guestsCtrl = TextEditingController(text: '4');
+    String slot = '19:30 - 21:00';
+    String? pickedTableId;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (_, setDlg) {
+          if (loadingRes) {
+            loadingRes = false;
+            RestaurantApi.getReservations(branchId: branchId).then((rows) {
+              if (ctx.mounted) setDlg(() => bookings = rows);
+            }).catchError((_) {});
+          }
+          return AlertDialog(
+            title: const Text('Table Reservations'),
+            content: SizedBox(
+              width: 560,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        SizedBox(
+                          width: 170,
+                          child: TextField(
+                            controller: nameCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'Guest Name *',
+                              isDense: true,
+                            ),
+                          ),
+                        ),
+                        SizedBox(
+                          width: 140,
+                          child: TextField(
+                            controller: phoneCtrl,
+                            keyboardType: TextInputType.phone,
+                            decoration: const InputDecoration(
+                              labelText: 'Phone',
+                              isDense: true,
+                            ),
+                          ),
+                        ),
+                        SizedBox(
+                          width: 75,
+                          child: TextField(
+                            controller: guestsCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                              labelText: 'Guests',
+                              isDense: true,
+                            ),
+                          ),
+                        ),
+                        SizedBox(
+                          width: 150,
+                          child: DropdownButtonFormField<String>(
+                            isExpanded: true,
+                            initialValue: slot,
+                            decoration: const InputDecoration(
+                              labelText: 'Time Slot',
+                              isDense: true,
+                            ),
+                            items: const [
+                              '12:30 - 14:00',
+                              '14:00 - 15:30',
+                              '19:30 - 21:00',
+                              '21:00 - 22:30',
+                            ].map((s) => DropdownMenuItem(value: s, child: Text(s))).toList(),
+                            onChanged: (v) => setDlg(() => slot = v ?? slot),
+                          ),
+                        ),
+                        SizedBox(
+                          width: 150,
+                          child: DropdownButtonFormField<String?>(
+                            isExpanded: true,
+                            initialValue: pickedTableId,
+                            decoration: const InputDecoration(
+                              labelText: 'Assign Table',
+                              isDense: true,
+                            ),
+                            items: [
+                              const DropdownMenuItem(value: null, child: Text('Any Table')),
+                              ...tables.map(
+                                (t) => DropdownMenuItem(
+                                  value: '${t['_id']}',
+                                  child: Text('${t['name']} (${t['capacity']}p)'),
+                                ),
+                              ),
+                            ],
+                            onChanged: (v) => setDlg(() => pickedTableId = v),
+                          ),
+                        ),
+                        FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: const Color(0xFFD92D20),
+                          ),
+                          onPressed: () async {
+                            if (nameCtrl.text.trim().isEmpty) return;
+                            try {
+                              await RestaurantApi.createReservation({
+                                'branchId': branchId,
+                                'customerName': nameCtrl.text.trim(),
+                                'customerPhone': phoneCtrl.text.trim(),
+                                'guests': int.tryParse(guestsCtrl.text) ?? 2,
+                                'timeSlot': slot,
+                                'date': DateTime.now().toIso8601String(),
+                                if (pickedTableId != null) 'tableId': pickedTableId,
+                              });
+                              nameCtrl.clear();
+                              phoneCtrl.clear();
+                              final refreshed = await RestaurantApi.getReservations(
+                                branchId: branchId,
+                              );
+                              reload();
+                              if (ctx.mounted) setDlg(() => bookings = refreshed);
+                            } catch (e) {
+                              if (context.mounted) {
+                                _message(context, RestaurantApi.messageFor(e));
+                              }
+                            }
+                          },
+                          child: const Text('+ Book'),
+                        ),
+                      ],
+                    ),
+                    const Divider(height: 24),
+                    if (bookings.isEmpty)
+                      const Text(
+                        'No reservations yet.',
+                        style: TextStyle(color: Color(0xFF6B7280)),
+                      )
+                    else
+                      ...bookings.map((b) {
+                        final st = '${b['status'] ?? 'Confirmed'}';
+                        final tbl = b['tableId'] is Map
+                            ? '${b['tableId']['name']}'
+                            : 'Unassigned';
+                        return ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(
+                            '${b['customerName']} (${b['guests']}p) · $tbl',
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          subtitle: Text(
+                            '${b['timeSlot']} · ${b['customerPhone'] ?? ''} · $st',
+                          ),
+                          trailing: st == 'Confirmed'
+                              ? Wrap(
+                                  spacing: 6,
+                                  children: [
+                                    TextButton(
+                                      onPressed: () async {
+                                        await RestaurantApi.updateReservationStatus(
+                                          '${b['_id']}',
+                                          'Seated',
+                                        );
+                                        reload();
+                                        final refreshed =
+                                            await RestaurantApi.getReservations(
+                                              branchId: branchId,
+                                            );
+                                        if (ctx.mounted) {
+                                          setDlg(() => bookings = refreshed);
+                                        }
+                                      },
+                                      child: const Text('Seat'),
+                                    ),
+                                    TextButton(
+                                      onPressed: () async {
+                                        await RestaurantApi.updateReservationStatus(
+                                          '${b['_id']}',
+                                          'Cancelled',
+                                        );
+                                        reload();
+                                        final refreshed =
+                                            await RestaurantApi.getReservations(
+                                              branchId: branchId,
+                                            );
+                                        if (ctx.mounted) {
+                                          setDlg(() => bookings = refreshed);
+                                        }
+                                      },
+                                      child: const Text('Cancel'),
+                                    ),
+                                  ],
+                                )
+                              : Text(
+                                  st,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    color: Color(0xFF6B7280),
+                                  ),
+                                ),
+                        );
+                      }),
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Close'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    nameCtrl.dispose();
+    phoneCtrl.dispose();
+    guestsCtrl.dispose();
   }
 
   Future<void> _orderStatus(

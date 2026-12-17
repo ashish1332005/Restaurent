@@ -97,6 +97,9 @@ const generateBillReceipt = (order, invoice = {}, branch = {}, restaurant = {}, 
     const lines = [];
 
     const restName = restaurant?.name || branch?.name || 'Restaurant';
+    if (options.reprint) {
+        lines.push(center('*** DUPLICATE / REPRINT ***', width));
+    }
     lines.push(center(restName.toUpperCase(), width));
     if (branch?.location?.address) lines.push(center(branch.location.address, width));
     if (branch?.contact?.phone) lines.push(center(`Phone: ${branch.contact.phone}`, width));

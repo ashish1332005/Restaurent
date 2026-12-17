@@ -420,10 +420,27 @@ class RestaurantApi {
   static Future<Map<String, dynamic>> getBillReceipt(
     String orderId, {
     int width = 80,
+    bool reprint = false,
   }) async {
     final response = await _client.get<Map<String, dynamic>>(
       '/orders/$orderId/bill-receipt',
-      queryParameters: {'width': width},
+      queryParameters: {
+        'width': width,
+        if (reprint) 'reprint': 'true',
+      },
+    );
+    return Map<String, dynamic>.from(
+      response.data?['data'] as Map? ?? const {},
+    );
+  }
+
+  static Future<Map<String, dynamic>> refundOrder(
+    String orderId,
+    String reason,
+  ) async {
+    final response = await _client.post<Map<String, dynamic>>(
+      '/orders/$orderId/refund',
+      data: {'reason': reason.trim()},
     );
     return Map<String, dynamic>.from(
       response.data?['data'] as Map? ?? const {},
@@ -538,6 +555,47 @@ class RestaurantApi {
     );
     return response.data ?? const {};
   }
+
+  static Future<Map<String, dynamic>> mergeTables(
+    String targetTableId,
+    List<String> sourceTableIds,
+  ) async {
+    final response = await _client.post<Map<String, dynamic>>(
+      '/tables/$targetTableId/merge',
+      data: {'sourceTableIds': sourceTableIds},
+    );
+    return response.data ?? const {};
+  }
+
+  static Future<List<Map<String, dynamic>>> getReservations({
+    String? branchId,
+  }) async {
+    final response = await _client.get<Map<String, dynamic>>(
+      '/reservations',
+      queryParameters: branchId == null ? null : {'branchId': branchId},
+    );
+    return _records(response.data);
+  }
+
+  static Future<Map<String, dynamic>> createReservation(
+    Map<String, dynamic> body,
+  ) async {
+    final response = await _client.post<Map<String, dynamic>>(
+      '/reservations',
+      data: body,
+    );
+    return Map<String, dynamic>.from(
+      response.data?['data'] as Map? ?? const {},
+    );
+  }
+
+  static Future<void> updateReservationStatus(
+    String id,
+    String status,
+  ) async => _client.patch<void>(
+    '/reservations/$id/status',
+    data: {'status': status},
+  );
 
   static Future<void> setTableQrActive(String id, bool isActive) async =>
       _client.patch<void>(
