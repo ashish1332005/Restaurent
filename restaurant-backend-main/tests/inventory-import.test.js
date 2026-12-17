@@ -1,0 +1,41 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { parseInventoryLines } = require('../src/modules/inventory/inventory.controller');
+
+test('parseInventoryLines extracts Indian mandi/WhatsApp bill lines and ignores totals/GST headers', () => {
+    const sampleBill = `
+        Invoice #4421
+        Date: 17-12-2026
+        1. Paneer 5kg Rs 1800
+        2. Tomato 10 kg 400
+        Refined Oil 15 L 2100
+        Butter 4 pkt
+        Milk 20 ltr
+        Total Rs 5400
+        CGST 2.5%
+    `;
+    const items = parseInventoryLines(sampleBill);
+    assert.equal(items.length, 5);
+    assert.equal(items[0].ingredientName, 'Paneer');
+    assert.equal(items[0].quantity, 5);
+    assert.equal(items[0].unit, 'kg');
+    assert.equal(items[0].unitPrice, 1800);
+
+    assert.equal(items[2].ingredientName, 'Refined Oil');
+    assert.equal(items[2].quantity, 15);
+    assert.equal(items[2].unit, 'L');
+
+    assert.equal(items[3].ingredientName, 'Butter');
+    assert.equal(items[3].unit, 'pkt');
+
+    assert.equal(items[4].ingredientName, 'Milk');
+    assert.equal(items[4].unit, 'L');
+});
+
+test('parseInventoryLines handles comma-separated quick typing', () => {
+    const items = parseInventoryLines('Onion 25kg, Potato 20 kg, Ginger 2kg, Garlic 1.5 kg');
+    assert.equal(items.length, 4);
+    assert.equal(items[3].ingredientName, 'Garlic');
+    assert.equal(items[3].quantity, 1.5);
+    assert.equal(items[3].unit, 'kg');
+});

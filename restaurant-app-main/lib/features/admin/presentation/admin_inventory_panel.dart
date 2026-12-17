@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/network/restaurant_api.dart';
@@ -101,10 +103,21 @@ class _AdminInventoryPanelState extends State<AdminInventoryPanel> {
               ),
             ),
             FilledButton.icon(
-              onPressed: () => _adjust(),
+              onPressed: _smartImportDialog,
               style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFF0F172A),
+                backgroundColor: const Color(0xFFD92D20),
                 foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              icon: const Icon(Icons.document_scanner_outlined, size: 18),
+              label: const Text('Smart Import (Bill / Text)'),
+            ),
+            const SizedBox(width: 8),
+            OutlinedButton.icon(
+              onPressed: () => _adjust(),
+              style: OutlinedButton.styleFrom(
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(10),
                 ),
@@ -1295,6 +1308,401 @@ class _AdminInventoryPanelState extends State<AdminInventoryPanel> {
         ],
       ),
     );
+  }
+
+  Future<void> _smartImportDialog() async {
+    if (widget.branchId == null) return;
+    int mode = 0; // 0=Bill Image, 1=Quick Paste, 2=Starter Kit
+    bool parsing = false;
+    bool importing = false;
+    String statusNote = '';
+    final textCtrl = TextEditingController();
+    final parsed = <Map<String, dynamic>>[];
+
+    const starterKit = <Map<String, dynamic>>[
+      {'ingredientName': 'Paneer', 'quantity': 5, 'unit': 'kg', 'threshold': 2},
+      {'ingredientName': 'Butter', 'quantity': 4, 'unit': 'pkt', 'threshold': 2},
+      {'ingredientName': 'Fresh Cream', 'quantity': 4, 'unit': 'pkt', 'threshold': 2},
+      {'ingredientName': 'Tomato', 'quantity': 10, 'unit': 'kg', 'threshold': 3},
+      {'ingredientName': 'Onion', 'quantity': 20, 'unit': 'kg', 'threshold': 5},
+      {'ingredientName': 'Potato', 'quantity': 15, 'unit': 'kg', 'threshold': 5},
+      {'ingredientName': 'Refined Oil', 'quantity': 15, 'unit': 'L', 'threshold': 4},
+      {'ingredientName': 'Desi Ghee', 'quantity': 5, 'unit': 'kg', 'threshold': 2},
+      {'ingredientName': 'Basmati Rice', 'quantity': 25, 'unit': 'kg', 'threshold': 5},
+      {'ingredientName': 'Wheat Atta', 'quantity': 25, 'unit': 'kg', 'threshold': 5},
+      {'ingredientName': 'Maida', 'quantity': 15, 'unit': 'kg', 'threshold': 4},
+      {'ingredientName': 'Milk', 'quantity': 15, 'unit': 'L', 'threshold': 4},
+      {'ingredientName': 'Curd / Dahi', 'quantity': 5, 'unit': 'kg', 'threshold': 2},
+      {'ingredientName': 'Cheese', 'quantity': 4, 'unit': 'pkt', 'threshold': 2},
+      {'ingredientName': 'Ginger Garlic Paste', 'quantity': 3, 'unit': 'kg', 'threshold': 1},
+      {'ingredientName': 'Salt', 'quantity': 5, 'unit': 'kg', 'threshold': 2},
+      {'ingredientName': 'Red Chilli Powder', 'quantity': 2, 'unit': 'kg', 'threshold': 1},
+      {'ingredientName': 'Garam Masala', 'quantity': 1, 'unit': 'kg', 'threshold': 1},
+      {'ingredientName': 'Sugar', 'quantity': 10, 'unit': 'kg', 'threshold': 3},
+      {'ingredientName': 'Packaging Boxes', 'quantity': 100, 'unit': 'pcs', 'threshold': 25},
+    ];
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (_, setDlg) {
+          Future<void> pickBillImage() async {
+            setDlg(() {
+              parsing = true;
+              statusNote = 'Reading supplier bill image...';
+            });
+            try {
+              final file = await FilePicker.pickFile(
+                type: FileType.image,
+                withData: true,
+              );
+              if (file == null) {
+                setDlg(() {
+                  parsing = false;
+                  statusNote = '';
+                });
+                return;
+              }
+              final bytes = file.bytes ?? await file.readAsBytes();
+              final b64 = base64Encode(bytes);
+              final ext = (file.extension ?? 'jpg').toLowerCase();
+              final mime = ext == 'png'
+                  ? 'image/png'
+                  : ext == 'webp'
+                  ? 'image/webp'
+                  : 'image/jpeg';
+              final res = await RestaurantApi.smartParseInventory(
+                imageBase64: b64,
+                mimeType: mime,
+              );
+              final fetched = (res['items'] as List? ?? const [])
+                  .whereType<Map>()
+                  .map((e) => Map<String, dynamic>.from(e))
+                  .toList();
+              setDlg(() {
+                parsing = false;
+                if (fetched.isNotEmpty) {
+                  parsed
+                    ..clear()
+                    ..addAll(fetched);
+                  statusNote =
+                      'Extracted ${fetched.length} item(s) via ${res['source'] ?? 'OCR'}! Review & click Import.';
+                } else {
+                  statusNote =
+                      'Could not auto-detect items from image. Try Quick Paste or a clearer photo.';
+                }
+              });
+            } catch (e) {
+              setDlg(() {
+                parsing = false;
+                statusNote = RestaurantApi.messageFor(e);
+              });
+            }
+          }
+
+          Future<void> parseTextNow() async {
+            if (textCtrl.text.trim().isEmpty) return;
+            setDlg(() {
+              parsing = true;
+              statusNote = 'Parsing items...';
+            });
+            try {
+              final res = await RestaurantApi.smartParseInventory(
+                text: textCtrl.text.trim(),
+              );
+              final fetched = (res['items'] as List? ?? const [])
+                  .whereType<Map>()
+                  .map((e) => Map<String, dynamic>.from(e))
+                  .toList();
+              setDlg(() {
+                parsing = false;
+                parsed
+                  ..clear()
+                  ..addAll(fetched);
+                statusNote = fetched.isNotEmpty
+                    ? 'Parsed ${fetched.length} item(s)! Review & click Import.'
+                    : 'No items detected. Try format: "Paneer 5kg, Tomato 10kg"';
+              });
+            } catch (e) {
+              setDlg(() {
+                parsing = false;
+                statusNote = RestaurantApi.messageFor(e);
+              });
+            }
+          }
+
+          return AlertDialog(
+            title: const Row(
+              children: [
+                Icon(Icons.document_scanner_outlined, color: Color(0xFFD92D20)),
+                SizedBox(width: 8),
+                Expanded(child: Text('Smart Inventory Import')),
+              ],
+            ),
+            content: SizedBox(
+              width: 600,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final e in const [
+                          (0, Icons.camera_alt_outlined, 'Scan Bill Image'),
+                          (1, Icons.text_snippet_outlined, 'Quick Paste / Type'),
+                          (2, Icons.restaurant_menu_rounded, 'Indian Starter Kit'),
+                        ])
+                          ChoiceChip(
+                            avatar: Icon(
+                              e.$2,
+                              size: 16,
+                              color: mode == e.$1
+                                  ? Colors.white
+                                  : const Color(0xFF374151),
+                            ),
+                            label: Text(e.$3),
+                            selected: mode == e.$1,
+                            selectedColor: const Color(0xFFD92D20),
+                            labelStyle: TextStyle(
+                              color: mode == e.$1
+                                  ? Colors.white
+                                  : const Color(0xFF1F2937),
+                              fontWeight: FontWeight.w700,
+                              fontSize: 12,
+                            ),
+                            onSelected: (_) => setDlg(() => mode = e.$1),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    if (mode == 0)
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(18),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF9FAFB),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: const Color(0xFFD1D5DB)),
+                        ),
+                        child: Column(
+                          children: [
+                            const Icon(
+                              Icons.receipt_long_rounded,
+                              size: 36,
+                              color: Color(0xFFD92D20),
+                            ),
+                            const SizedBox(height: 8),
+                            const Text(
+                              'Upload Supplier Bill / Mandi Parchi Photo',
+                              style: TextStyle(fontWeight: FontWeight.w800),
+                            ),
+                            const SizedBox(height: 4),
+                            const Text(
+                              'Automatically extracts item names, quantities, and units (kg/L/pkt/pcs).',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Color(0xFF6B7280),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            FilledButton.icon(
+                              onPressed: parsing ? null : pickBillImage,
+                              icon: parsing
+                                  ? const SizedBox(
+                                      width: 15,
+                                      height: 15,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: Colors.white,
+                                      ),
+                                    )
+                                  : const Icon(Icons.upload_file_rounded, size: 17),
+                              label: Text(
+                                parsing ? 'Scanning Bill...' : 'Choose Bill Image',
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    else if (mode == 1)
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          TextField(
+                            controller: textCtrl,
+                            maxLines: 5,
+                            decoration: const InputDecoration(
+                              labelText: 'Paste WhatsApp list or type quickly',
+                              hintText:
+                                  'Paneer 5kg 1800\nTomato 10 kg\nRefined Oil 15 L\nButter 4 pkt',
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          FilledButton.icon(
+                            onPressed: parsing ? null : parseTextNow,
+                            icon: const Icon(Icons.auto_fix_high_rounded, size: 16),
+                            label: Text(parsing ? 'Parsing...' : 'Parse Items'),
+                          ),
+                        ],
+                      )
+                    else
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: starterKit.map((item) {
+                          final added = parsed.any(
+                            (p) =>
+                                '${p['ingredientName']}'.toLowerCase() ==
+                                '${item['ingredientName']}'.toLowerCase(),
+                          );
+                          return FilterChip(
+                            label: Text(
+                              '${item['ingredientName']} (${item['quantity']} ${item['unit']})',
+                              style: const TextStyle(fontSize: 11.5),
+                            ),
+                            selected: added,
+                            selectedColor: const Color(0xFFFEE2E2),
+                            onSelected: (on) {
+                              setDlg(() {
+                                if (on) {
+                                  parsed.add(Map<String, dynamic>.from(item));
+                                } else {
+                                  parsed.removeWhere(
+                                    (p) =>
+                                        '${p['ingredientName']}'.toLowerCase() ==
+                                        '${item['ingredientName']}'.toLowerCase(),
+                                  );
+                                }
+                              });
+                            },
+                          );
+                        }).toList(),
+                      ),
+                    if (statusNote.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      Text(
+                        statusNote,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF15803D),
+                        ),
+                      ),
+                    ],
+                    if (parsed.isNotEmpty) ...[
+                      const Divider(height: 22),
+                      Text(
+                        'Ready to Import (${parsed.length} items)',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 13.5,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      ...parsed.indexed.map((entry) {
+                        final idx = entry.$1;
+                        final row = entry.$2;
+                        return Container(
+                          margin: const EdgeInsets.only(bottom: 6),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 7,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF9FAFB),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: const Color(0xFFE5E7EB)),
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  '${row['ingredientName']}',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ),
+                              Text(
+                                '+${row['quantity']} ${row['unit']}',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF15803D),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              InkWell(
+                                onTap: () => setDlg(() => parsed.removeAt(idx)),
+                                child: const Icon(
+                                  Icons.close_rounded,
+                                  size: 16,
+                                  color: Color(0xFF9CA3AF),
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      }),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Cancel'),
+              ),
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFFD92D20),
+                ),
+                onPressed: parsed.isEmpty || importing
+                    ? null
+                    : () async {
+                        setDlg(() => importing = true);
+                        try {
+                          await RestaurantApi.bulkImportInventory(
+                            branchId: widget.branchId!,
+                            items: parsed,
+                            reason: mode == 0
+                                ? 'Bill Image OCR Import'
+                                : mode == 1
+                                ? 'Quick Text Bulk Import'
+                                : 'Starter Kit Import',
+                          );
+                          if (ctx.mounted) Navigator.pop(ctx);
+                          await _load();
+                          if (mounted) {
+                            _message(
+                              'Imported ${parsed.length} item(s) into inventory!',
+                            );
+                          }
+                        } catch (e) {
+                          setDlg(() {
+                            importing = false;
+                            statusNote = RestaurantApi.messageFor(e);
+                          });
+                        }
+                      },
+                icon: const Icon(Icons.check_rounded, size: 17),
+                label: Text(
+                  importing
+                      ? 'Importing...'
+                      : 'Import ${parsed.length} Items',
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    textCtrl.dispose();
   }
 
   BoxDecoration _box() => BoxDecoration(

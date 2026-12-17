@@ -49,7 +49,8 @@ app.use('/api', limiter);
 // Razorpay requires the untouched raw request bytes for HMAC verification.
 app.post('/api/v1/payments/razorpay/webhook', express.raw({ type: 'application/json', limit: '256kb' }), require('./modules/payments/razorpay-webhook.controller').handleRazorpayWebhook);
 
-// Parsing
+// Parsing (allow base64 bill images on smart inventory parse)
+app.use('/api/v1/inventory/smart-parse', express.json({ limit: '6mb' }));
 app.use(express.json({ limit: '10kb' }));
 app.use(express.urlencoded({ extended: true, limit: '10kb' }));
 app.use((req, res, next) => {

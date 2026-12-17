@@ -267,6 +267,43 @@ class RestaurantApi {
 
   static Future<void> receivePurchaseOrder(String id) async =>
       _client.post<void>('/inventory/purchase-orders/$id/receive');
+
+  static Future<Map<String, dynamic>> smartParseInventory({
+    String? text,
+    String? imageBase64,
+    String mimeType = 'image/jpeg',
+  }) async {
+    final response = await _client.post<Map<String, dynamic>>(
+      '/inventory/smart-parse',
+      data: {
+        if (text != null && text.trim().isNotEmpty) 'text': text.trim(),
+        if (imageBase64 != null && imageBase64.isNotEmpty)
+          'imageBase64': imageBase64,
+        'mimeType': mimeType,
+      },
+    );
+    return Map<String, dynamic>.from(
+      response.data?['data'] as Map? ?? const {},
+    );
+  }
+
+  static Future<Map<String, dynamic>> bulkImportInventory({
+    required String branchId,
+    required List<Map<String, dynamic>> items,
+    String type = 'Purchase',
+    String reason = 'Smart Bulk Import',
+  }) async {
+    final response = await _client.post<Map<String, dynamic>>(
+      '/inventory/bulk-import',
+      data: {
+        'branchId': branchId,
+        'items': items,
+        'type': type,
+        'reason': reason,
+      },
+    );
+    return response.data ?? const {};
+  }
   static Future<void> deleteMenuItem(String id) async =>
       _client.delete<void>('/menu/items/$id');
 

@@ -1,5 +1,5 @@
 const express = require('express');
-const { getInventory, updateStock, getMovements, getPurchaseOrders, createPurchaseOrder, receivePurchaseOrder } = require('./inventory.controller');
+const { getInventory, updateStock, getMovements, getPurchaseOrders, createPurchaseOrder, receivePurchaseOrder, smartParseInventory, bulkImportInventory } = require('./inventory.controller');
 const { protect } = require('../../middlewares/auth.middleware');
 const { authorize } = require('../../middlewares/rbac.middleware');
 const { requireActiveSubscription } = require('../../middlewares/subscription.middleware');
@@ -11,6 +11,8 @@ router.use(requireActiveSubscription);
 router.use(authorize('Super Admin', 'Restaurant Admin', 'Manager', 'Kitchen'));
 
 router.get('/movements', getMovements);
+router.post('/smart-parse', smartParseInventory);
+router.post('/bulk-import', bulkImportInventory);
 router.route('/purchase-orders')
     .get(getPurchaseOrders)
     .post(createPurchaseOrder);
