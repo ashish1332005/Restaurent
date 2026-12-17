@@ -646,6 +646,32 @@ class RestaurantApi {
     );
   }
 
+  static Future<Map<String, dynamic>> askMehmaanAi({
+    required String branchId,
+    required String question,
+    int days = 30,
+  }) async {
+    final response = await _client.post<Map<String, dynamic>>(
+      '/ai/ask',
+      data: {'branchId': branchId, 'question': question, 'days': days},
+    );
+    return Map<String, dynamic>.from(
+      response.data?['data'] as Map? ?? const {},
+    );
+  }
+
+  static Future<Map<String, dynamic>> getInventoryForecast(
+    String branchId,
+  ) async {
+    final response = await _client.get<Map<String, dynamic>>(
+      '/ai/inventory-forecast',
+      queryParameters: {'branchId': branchId},
+    );
+    return Map<String, dynamic>.from(
+      response.data?['data'] as Map? ?? const {},
+    );
+  }
+
   static Future<Map<String, dynamic>> getSalesReport(
     Map<String, dynamic> query,
   ) async {

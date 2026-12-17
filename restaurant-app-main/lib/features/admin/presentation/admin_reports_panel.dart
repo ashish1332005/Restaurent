@@ -17,6 +17,9 @@ class _AdminReportsPanelState extends State<AdminReportsPanel> {
   bool allOutlets = false;
   bool loading = true;
   bool cashBusy = false;
+  bool aiBusy = false;
+  final TextEditingController aiCtrl = TextEditingController();
+  final List<Map<String, dynamic>> aiMessages = [];
   String customerSearch = '';
   Map<String, dynamic> sales = {}, menu = {}, cashSummary = {}, exec = {};
   List<Map<String, dynamic>> customers = [];
@@ -78,6 +81,52 @@ class _AdminReportsPanelState extends State<AdminReportsPanel> {
         setState(() => loading = false);
         _message(RestaurantApi.messageFor(e));
       }
+    }
+  }
+
+  @override
+  void dispose() {
+    aiCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _askAi(String question) async {
+    final q = question.trim();
+    if (q.isEmpty || widget.branchId == null || aiBusy) return;
+    setState(() {
+      aiBusy = true;
+      aiCtrl.clear();
+      aiMessages.add({'role': 'user', 'text': q});
+    });
+    try {
+      final res = await RestaurantApi.askMehmaanAi(
+        branchId: widget.branchId!,
+        question: q,
+        days: days,
+      );
+      if (mounted) {
+        setState(() {
+          aiMessages.add({
+            'role': 'ai',
+            'text': '${res['answer'] ?? 'No answer available.'}',
+            'highlights': (res['highlights'] as List? ?? const [])
+                .whereType<Map>()
+                .toList(),
+          });
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          aiMessages.add({
+            'role': 'ai',
+            'text': 'Error: ${RestaurantApi.messageFor(e)}',
+            'highlights': const [],
+          });
+        });
+      }
+    } finally {
+      if (mounted) setState(() => aiBusy = false);
     }
   }
 
@@ -157,6 +206,7 @@ class _AdminReportsPanelState extends State<AdminReportsPanel> {
           runSpacing: 8,
           children: [
             _tabPill(0, Icons.bar_chart_rounded, 'Executive Dashboard'),
+            _tabPill(5, Icons.auto_awesome_rounded, 'Ask Mehmaan AI'),
             _tabPill(3, Icons.table_chart_outlined, 'Categorized Reports'),
             _tabPill(4, Icons.people_alt_outlined, 'CRM & Customers'),
             _tabPill(1, Icons.point_of_sale_rounded, 'Cash Register (Z-Report)'),
@@ -179,9 +229,225 @@ class _AdminReportsPanelState extends State<AdminReportsPanel> {
           _categorizedReportsView()
         else if (activeTab == 4)
           _crmDashboardView()
+        else if (activeTab == 5)
+          _askAiView()
         else
           _executiveDashboardView(best, low),
       ],
+    );
+  }
+
+  Widget _askAiView() {
+    const prompts = [
+      'Is month sabse zyada profit kis dish se hua?',
+      'Aaj kitna Cash vs UPI aaya?',
+      'Kaunse items low stock hain?',
+      'Kitne orders cancel hue aur discount kitna gaya?',
+      'Peak rush hour aur top customers kaun hain?',
+    ];
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: _box(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(9),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFEF2F2),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(
+                  Icons.auto_awesome_rounded,
+                  color: Color(0xFFD92D20),
+                  size: 22,
+                ),
+              ),
+              const SizedBox(width: 10),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Ask Mehmaan AI · Business Assistant',
+                      style: TextStyle(
+                        fontSize: 16.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    Text(
+                      'Ask anything in English or Hinglish about sales, top dishes, low stock, cancellations, or VIP guests.',
+                      style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: prompts
+                .map(
+                  (p) => ActionChip(
+                    avatar: const Icon(
+                      Icons.bolt_rounded,
+                      size: 15,
+                      color: Color(0xFFD92D20),
+                    ),
+                    label: Text(
+                      p,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    onPressed: aiBusy ? null : () => _askAi(p),
+                  ),
+                )
+                .toList(),
+          ),
+          const SizedBox(height: 14),
+          Container(
+            constraints: const BoxConstraints(minHeight: 180, maxHeight: 380),
+            width: double.infinity,
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF8FAFC),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
+            ),
+            child: aiMessages.isEmpty
+                ? const Center(
+                    child: Text(
+                      'Tap any quick question above or type your own question below.',
+                      style: TextStyle(color: Color(0xFF64748B)),
+                    ),
+                  )
+                : ListView.builder(
+                    shrinkWrap: true,
+                    itemCount: aiMessages.length,
+                    itemBuilder: (_, idx) {
+                      final m = aiMessages[idx];
+                      final isUser = m['role'] == 'user';
+                      final highs = (m['highlights'] as List? ?? const [])
+                          .whereType<Map>()
+                          .toList();
+                      return Align(
+                        alignment: isUser
+                            ? Alignment.centerRight
+                            : Alignment.centerLeft,
+                        child: Container(
+                          margin: const EdgeInsets.only(bottom: 10),
+                          padding: const EdgeInsets.all(12),
+                          constraints: const BoxConstraints(maxWidth: 620),
+                          decoration: BoxDecoration(
+                            color: isUser
+                                ? const Color(0xFFD92D20)
+                                : Colors.white,
+                            borderRadius: BorderRadius.circular(12),
+                            border: isUser
+                                ? null
+                                : Border.all(color: const Color(0xFFE2E8F0)),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '${m['text'] ?? ''}',
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  height: 1.4,
+                                  color: isUser
+                                      ? Colors.white
+                                      : const Color(0xFF0F172A),
+                                ),
+                              ),
+                              if (highs.isNotEmpty) ...[
+                                const SizedBox(height: 10),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  children: highs
+                                      .map(
+                                        (h) => Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                            vertical: 6,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFFFEF2F2),
+                                            borderRadius: BorderRadius.circular(
+                                              8,
+                                            ),
+                                            border: Border.all(
+                                              color: const Color(0xFFFECACA),
+                                            ),
+                                          ),
+                                          child: Text(
+                                            '${h['label']}: ${h['value']}',
+                                            style: const TextStyle(
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w800,
+                                              color: Color(0xFF991B1B),
+                                            ),
+                                          ),
+                                        ),
+                                      )
+                                      .toList(),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: aiCtrl,
+                  onSubmitted: (v) => _askAi(v),
+                  decoration: const InputDecoration(
+                    hintText:
+                        'Ask Mehmaan AI... e.g. "Aaj kitna cash vs UPI aaya?"',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFFD92D20),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 13,
+                  ),
+                ),
+                onPressed: aiBusy ? null : () => _askAi(aiCtrl.text),
+                icon: aiBusy
+                    ? const SizedBox(
+                        width: 15,
+                        height: 15,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Icon(Icons.send_rounded, size: 17),
+                label: const Text('Ask'),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 

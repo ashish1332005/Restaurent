@@ -105,7 +105,7 @@ const generateBillReceipt = (order, invoice = {}, branch = {}, restaurant = {}, 
     if (branch?.invoiceHeader) lines.push(center(branch.invoiceHeader, width));
 
     lines.push(divider('=', width));
-    lines.push(`Bill No: ${invoice?.transactionId || String(order._id).slice(-6).toUpperCase()}`);
+    lines.push(`Bill No: ${invoice?.invoiceNumber || invoice?.transactionId || String(order._id).slice(-6).toUpperCase()}`);
     lines.push(`Table: ${order.tableId?.name || order.orderType || 'Dine-In'}`);
     lines.push(`Date: ${formatDate(invoice?.createdAt || order.updatedAt || Date.now())}`);
     if (order.customerName) lines.push(`Customer: ${order.customerName} (${order.customerPhone || ''})`);

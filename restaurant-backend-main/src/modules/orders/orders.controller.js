@@ -3,6 +3,7 @@ const Order = require('../../models/Order.model');
 const Table = require('../../models/Table.model');
 const MenuItem = require('../../models/MenuItem.model');
 const Invoice = require('../../models/Invoice.model');
+const InvoiceCounter = require('../../models/InvoiceCounter.model');
 const TableSession = require('../../models/TableSession.model');
 const Inventory = require('../../models/Inventory.model');
 const InventoryMovement = require('../../models/InventoryMovement.model');
@@ -188,7 +189,16 @@ exports.createOrder = async (req, res, next) => {
             subTotal += lineSubtotal;
             itemDiscount += lineDiscount;
             tax += lineTax;
-            return { menuItem: menuItem._id, quantity, price, selectedVariant, selectedAddOns, notes: String(requested.notes || '').trim().slice(0, 300) };
+            return {
+                menuItem: menuItem._id,
+                itemName: menuItem.name || '',
+                taxRate: Number(menuItem.taxRate || 0),
+                quantity,
+                price,
+                selectedVariant,
+                selectedAddOns,
+                notes: String(requested.notes || '').trim().slice(0, 300)
+            };
         });
         const manualDiscount = Math.max(0, Number(req.body.manualDiscount || 0));
         if ((manualDiscount > 0 || Boolean(req.body.complimentary)) && !hasPermission(req.user, 'canGiveDiscount', true)) {
@@ -394,7 +404,16 @@ exports.createBill = async (req, res, next) => {
                 error.statusCode = 409;
                 throw error;
             }
+            const currentYear = new Date().getFullYear();
+            const counter = await InvoiceCounter.findOneAndUpdate(
+                { branchId: order.branchId, year: currentYear },
+                { $inc: { seq: 1 } },
+                { new: true, upsert: true, session }
+            );
+            const invoiceNumber = `INV-${currentYear}-${String(counter.seq).padStart(4, '0')}`;
             invoice = await Invoice.create([{
+                branchId: order.branchId,
+                invoiceNumber,
                 orderId: order._id,
                 paymentMethod,
                 transactionId: String(req.body.transactionId || '').trim(),

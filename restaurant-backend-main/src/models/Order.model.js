@@ -6,6 +6,16 @@ const orderItemSchema = new mongoose.Schema({
         ref: 'MenuItem',
         required: true
     },
+    itemName: {
+        type: String,
+        trim: true,
+        default: ''
+    },
+    taxRate: {
+        type: Number,
+        default: 0,
+        min: 0
+    },
     quantity: {
         type: Number,
         required: true,

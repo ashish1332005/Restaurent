@@ -14,7 +14,8 @@ class _AdminInventoryPanelState extends State<AdminInventoryPanel> {
       movements = [],
       menu = [],
       purchaseOrders = [];
-  int activeTab = 0; // 0=Stock, 1=Purchase Orders, 2=Recipe BOM
+  Map<String, dynamic> forecast = {};
+  int activeTab = 0; // 0=Stock, 1=Purchase Orders, 2=Recipe BOM, 3=AI Forecast
   bool loading = true;
   String query = '';
   @override
@@ -45,13 +46,17 @@ class _AdminInventoryPanelState extends State<AdminInventoryPanel> {
         RestaurantApi.getMenuItems(branchId: widget.branchId).catchError(
           (_) => <Map<String, dynamic>>[],
         ),
+        RestaurantApi.getInventoryForecast(widget.branchId!).catchError(
+          (_) => <String, dynamic>{},
+        ),
       ]);
       if (mounted)
         setState(() {
-          items = values[0];
-          movements = values[1];
-          purchaseOrders = values[2];
-          menu = values[3];
+          items = values[0] as List<Map<String, dynamic>>;
+          movements = values[1] as List<Map<String, dynamic>>;
+          purchaseOrders = values[2] as List<Map<String, dynamic>>;
+          menu = values[3] as List<Map<String, dynamic>>;
+          forecast = values[4] as Map<String, dynamic>;
           loading = false;
         });
     } catch (e) {
@@ -159,6 +164,7 @@ class _AdminInventoryPanelState extends State<AdminInventoryPanel> {
           runSpacing: 8,
           children: [
             _invTab(0, Icons.inventory_2_outlined, 'Current Stock (${items.length})'),
+            _invTab(3, Icons.auto_awesome_rounded, 'AI Stock Forecast'),
             _invTab(1, Icons.local_shipping_outlined, 'Purchase Orders (${purchaseOrders.length})'),
             _invTab(2, Icons.menu_book_outlined, 'Recipe Management / BOM (${menu.length})'),
           ],
@@ -175,6 +181,8 @@ class _AdminInventoryPanelState extends State<AdminInventoryPanel> {
           _purchaseOrdersView()
         else if (activeTab == 2)
           _recipeBomView()
+        else if (activeTab == 3)
+          _aiForecastView()
         else ...[
           TextField(
             onChanged: (v) => setState(() => query = v),
@@ -1152,6 +1160,141 @@ class _AdminInventoryPanelState extends State<AdminInventoryPanel> {
     return d == null
         ? ''
         : '${d.day}/${d.month} ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+  }
+
+  Future<void> _createSuggestedPo(List<Map> urgentItems) async {
+    if (widget.branchId == null || urgentItems.isEmpty) return;
+    final poItems = urgentItems
+        .where((i) => ((i['suggestedOrderQty'] as num?)?.toDouble() ?? 0) > 0)
+        .map(
+          (i) => {
+            'inventoryId': i['inventoryId'],
+            'ingredientName': i['ingredientName'],
+            'quantity': i['suggestedOrderQty'],
+            'unit': i['unit'] ?? 'kg',
+            'unitPrice': 0,
+          },
+        )
+        .toList();
+    if (poItems.isEmpty) return;
+    try {
+      await RestaurantApi.createPurchaseOrder({
+        'branchId': widget.branchId,
+        'vendorName': 'AI Suggested Reorder',
+        'items': poItems,
+        'deliveryCharges': 0,
+        'receiveNow': false,
+        'notes': 'Auto-generated from AI Stock Forecast (7-day cover)',
+      });
+      await _load();
+      if (mounted) {
+        setState(() => activeTab = 1);
+        _message('Suggested PO created for ${poItems.length} low-stock item(s)!');
+      }
+    } catch (e) {
+      if (mounted) _message(RestaurantApi.messageFor(e));
+    }
+  }
+
+  Widget _aiForecastView() {
+    final list = (forecast['items'] as List? ?? const [])
+        .whereType<Map>()
+        .toList();
+    final urgent = list.where((i) => i['status'] != 'Healthy').toList();
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: _box(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              const Icon(Icons.auto_awesome_rounded, color: Color(0xFFD92D20)),
+              const Text(
+                'AI Smart Inventory Forecast (14-Day Usage Model)',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+              ),
+              if (urgent.isNotEmpty)
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFFD92D20),
+                  ),
+                  onPressed: () => _createSuggestedPo(urgent),
+                  icon: const Icon(Icons.add_shopping_cart_rounded, size: 17),
+                  label: Text('1-Click Create PO (${urgent.length} urgent)'),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (list.isEmpty)
+            const Text(
+              'Add ingredients to inventory to see AI depletion forecasts.',
+              style: TextStyle(color: Color(0xFF64748B)),
+            )
+          else
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: DataTable(
+                headingRowColor: WidgetStateProperty.all(const Color(0xFFF8FAFC)),
+                columns: const [
+                  DataColumn(label: Text('Ingredient', style: TextStyle(fontWeight: FontWeight.w800))),
+                  DataColumn(label: Text('In Stock', style: TextStyle(fontWeight: FontWeight.w800))),
+                  DataColumn(label: Text('Avg Daily Use', style: TextStyle(fontWeight: FontWeight.w800))),
+                  DataColumn(label: Text('Days Left', style: TextStyle(fontWeight: FontWeight.w800))),
+                  DataColumn(label: Text('Status', style: TextStyle(fontWeight: FontWeight.w800))),
+                  DataColumn(label: Text('Suggested Reorder', style: TextStyle(fontWeight: FontWeight.w800))),
+                ],
+                rows: list.map((i) {
+                  final status = '${i['status'] ?? 'Healthy'}';
+                  final color = status == 'Critical'
+                      ? const Color(0xFFD92D20)
+                      : status == 'Low'
+                      ? const Color(0xFFD97706)
+                      : const Color(0xFF15803D);
+                  final daysLeft = (i['daysRemaining'] as num? ?? 99).toDouble();
+                  return DataRow(
+                    cells: [
+                      DataCell(Text('${i['ingredientName'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w700))),
+                      DataCell(Text('${i['currentQty']} ${i['unit']}')),
+                      DataCell(Text('${i['avgDailyUsage']} ${i['unit']}/day')),
+                      DataCell(Text(daysLeft >= 99 ? 'Safe' : '${daysLeft.toStringAsFixed(1)}d')),
+                      DataCell(
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: color.withValues(alpha: .12),
+                            borderRadius: BorderRadius.circular(99),
+                          ),
+                          child: Text(
+                            status,
+                            style: TextStyle(color: color, fontWeight: FontWeight.w800, fontSize: 11.5),
+                          ),
+                        ),
+                      ),
+                      DataCell(
+                        Text(
+                          ((i['suggestedOrderQty'] as num? ?? 0) > 0)
+                              ? '+${i['suggestedOrderQty']} ${i['unit']}'
+                              : '—',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            color: ((i['suggestedOrderQty'] as num? ?? 0) > 0)
+                                ? const Color(0xFFD92D20)
+                                : const Color(0xFF64748B),
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+                }).toList(),
+              ),
+            ),
+        ],
+      ),
+    );
   }
 
   BoxDecoration _box() => BoxDecoration(

@@ -1,6 +1,18 @@
 const mongoose = require('mongoose');
 
 const invoiceSchema = new mongoose.Schema({
+    branchId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Branch',
+        index: true,
+        default: null
+    },
+    invoiceNumber: {
+        type: String,
+        trim: true,
+        index: true,
+        default: ''
+    },
     orderId: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'Order',
