@@ -1850,7 +1850,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 final tot = tableTotals[tid] ?? 0;
                 return InkWell(
                   onTap: () => setState(() {
-                    _posSelectedTableId = tid;
+                    activePosTableId = tid;
                     selected = 5;
                   }),
                   borderRadius: BorderRadius.circular(8),
