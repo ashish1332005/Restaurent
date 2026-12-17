@@ -119,6 +119,11 @@ const userSchema = new mongoose.Schema({
         type: Boolean,
         default: false
     },
+    monthlySalary: {
+        type: Number,
+        default: 0,
+        min: 0
+    },
     permissions: {
         canGiveDiscount: { type: Boolean, default: true },
         canCancelOrder: { type: Boolean, default: true },

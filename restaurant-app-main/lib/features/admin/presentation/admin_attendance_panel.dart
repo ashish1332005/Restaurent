@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/network/restaurant_api.dart';
+import '../../../core/services/report_download_service.dart';
 
 class AdminAttendancePanel extends StatefulWidget {
   const AdminAttendancePanel({super.key, required this.branchId});
@@ -78,6 +79,19 @@ class _AdminAttendancePanelState extends State<AdminAttendancePanel> {
                 ),
               ),
             ),
+            OutlinedButton.icon(
+              onPressed: staff.isEmpty ? null : _openPayrollCalculator,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: const Color(0xFF0F172A),
+                side: const BorderSide(color: Color(0xFFD1D5DB)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              icon: const Icon(Icons.payments_outlined, size: 18),
+              label: const Text('Payroll / Salary'),
+            ),
+            const SizedBox(width: 8),
             FilledButton.icon(
               onPressed: staff.isEmpty ? null : _schedule,
               style: FilledButton.styleFrom(
@@ -270,6 +284,370 @@ class _AdminAttendancePanelState extends State<AdminAttendancePanel> {
       ],
     ),
   );
+  Future<void> _openPayrollCalculator() async {
+    if (widget.branchId == null) return;
+    DateTime monthCursor = DateTime(date.year, date.month, 1);
+    List<Map<String, dynamic>> monthShifts = [];
+    bool loadingMonth = true;
+    String? err;
+
+    Future<void> fetchMonth(StateSetter setDialog) async {
+      setDialog(() {
+        loadingMonth = true;
+        err = null;
+      });
+      final monthKey =
+          '${monthCursor.year}-${monthCursor.month.toString().padLeft(2, '0')}';
+      try {
+        final rows = await RestaurantApi.getMonthlyAttendance(
+          branchId: widget.branchId!,
+          month: monthKey,
+        );
+        setDialog(() {
+          monthShifts = rows;
+          loadingMonth = false;
+        });
+      } catch (e) {
+        setDialog(() {
+          err = RestaurantApi.messageFor(e);
+          loadingMonth = false;
+        });
+      }
+    }
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        bool initialized = false;
+        return StatefulBuilder(
+          builder: (ctx, setDialog) {
+            if (!initialized) {
+              initialized = true;
+              Future.microtask(() => fetchMonth(setDialog));
+            }
+            final daysInMonth =
+                DateTime(monthCursor.year, monthCursor.month + 1, 0).day;
+            final monthName = [
+              'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+              'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+            ][monthCursor.month - 1];
+
+            final rows = staff.map((member) {
+              final uid = '${member['_id']}';
+              final baseSalary =
+                  (member['monthlySalary'] as num?)?.toDouble() ?? 0;
+              final userShifts = monthShifts.where((s) {
+                final u = s['userId'];
+                final sid = u is Map ? '${u['_id']}' : '$u';
+                return sid == uid;
+              }).toList();
+              final workedDays = userShifts
+                  .where((s) =>
+                      ['Present', 'Late', 'Completed'].contains(s['status']))
+                  .length;
+              final lateDays =
+                  userShifts.where((s) => s['status'] == 'Late').length;
+              final absentDays =
+                  userShifts.where((s) => s['status'] == 'Absent').length;
+              final payable = daysInMonth > 0
+                  ? (baseSalary / daysInMonth) * workedDays
+                  : 0.0;
+              return {
+                'user': member,
+                'id': uid,
+                'name': '${member['name'] ?? 'Staff'}',
+                'role': member['role'] is Map
+                    ? '${member['role']['name'] ?? 'Staff'}'
+                    : 'Staff',
+                'baseSalary': baseSalary,
+                'workedDays': workedDays,
+                'lateDays': lateDays,
+                'absentDays': absentDays,
+                'payable': payable,
+              };
+            }).toList();
+
+            final totalBase = rows.fold<double>(
+              0,
+              (sum, r) => sum + (r['baseSalary'] as double),
+            );
+            final totalPayable = rows.fold<double>(
+              0,
+              (sum, r) => sum + (r['payable'] as double),
+            );
+
+            Future<void> editSalary(Map<String, dynamic> row) async {
+              final ctrl = TextEditingController(
+                text: (row['baseSalary'] as double) > 0
+                    ? (row['baseSalary'] as double).toStringAsFixed(0)
+                    : '',
+              );
+              final saved = await showDialog<double>(
+                context: dialogContext,
+                builder: (editCtx) => AlertDialog(
+                  title: Text('Monthly Salary — ${row['name']}'),
+                  content: TextField(
+                    controller: ctrl,
+                    keyboardType: TextInputType.number,
+                    autofocus: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Monthly Salary (₹)',
+                      hintText: 'e.g. 15000',
+                    ),
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(editCtx),
+                      child: const Text('Cancel'),
+                    ),
+                    FilledButton(
+                      onPressed: () {
+                        final v = double.tryParse(ctrl.text.trim()) ?? 0;
+                        Navigator.pop(editCtx, v < 0 ? 0.0 : v);
+                      },
+                      child: const Text('Save'),
+                    ),
+                  ],
+                ),
+              );
+              if (saved == null) return;
+              try {
+                await RestaurantApi.updateStaffUser(
+                  '${row['id']}',
+                  {'monthlySalary': saved},
+                );
+                final idx = staff.indexWhere((u) => '${u['_id']}' == row['id']);
+                if (idx != -1) {
+                  staff[idx]['monthlySalary'] = saved;
+                }
+                setDialog(() {});
+                if (mounted) _message('Salary updated for ${row['name']}');
+              } catch (e) {
+                if (mounted) _message(RestaurantApi.messageFor(e));
+              }
+            }
+
+            Future<void> exportCsv() async {
+              final buf = StringBuffer()
+                ..writeln(
+                  'Staff Name,Role,Monthly Salary (INR),Worked Days,Late Days,Absent Days,Pro-Rated Payable (INR)',
+                );
+              for (final r in rows) {
+                final name = '${r['name']}'.replaceAll(',', ' ');
+                final role = '${r['role']}'.replaceAll(',', ' ');
+                buf.writeln(
+                  '$name,$role,${(r['baseSalary'] as double).toStringAsFixed(2)},${r['workedDays']},${r['lateDays']},${r['absentDays']},${(r['payable'] as double).toStringAsFixed(2)}',
+                );
+              }
+              final key =
+                  '${monthCursor.year}-${monthCursor.month.toString().padLeft(2, '0')}';
+              await downloadReportCsv(
+                buf.toString(),
+                'mehmaan-payroll-$key.csv',
+              );
+              if (mounted) _message('Payroll CSV downloaded.');
+            }
+
+            return AlertDialog(
+              title: Row(
+                children: [
+                  const Icon(Icons.payments_outlined, color: Color(0xFF0F172A)),
+                  const SizedBox(width: 8),
+                  const Expanded(child: Text('Monthly Staff Payroll')),
+                  IconButton(
+                    tooltip: 'Previous Month',
+                    onPressed: () {
+                      monthCursor =
+                          DateTime(monthCursor.year, monthCursor.month - 1, 1);
+                      fetchMonth(setDialog);
+                    },
+                    icon: const Icon(Icons.chevron_left),
+                  ),
+                  Text(
+                    '$monthName ${monthCursor.year}',
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Next Month',
+                    onPressed: () {
+                      monthCursor =
+                          DateTime(monthCursor.year, monthCursor.month + 1, 1);
+                      fetchMonth(setDialog);
+                    },
+                    icon: const Icon(Icons.chevron_right),
+                  ),
+                ],
+              ),
+              content: SizedBox(
+                width: 640,
+                height: 440,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Total Base Payroll',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: Color(0xFF64748B),
+                                  ),
+                                ),
+                                Text(
+                                  '₹${totalBase.toStringAsFixed(0)}',
+                                  style: const TextStyle(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Attendance Pro-Rated Payable',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: Color(0xFF059669),
+                                  ),
+                                ),
+                                Text(
+                                  '₹${totalPayable.toStringAsFixed(0)}',
+                                  style: const TextStyle(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w800,
+                                    color: Color(0xFF059669),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Text(
+                            '$daysInMonth days/mo',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: Color(0xFF64748B),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    if (loadingMonth)
+                      const Expanded(
+                        child: Center(child: CircularProgressIndicator()),
+                      )
+                    else if (err != null)
+                      Expanded(
+                        child: Center(
+                          child: Text(
+                            err!,
+                            style: const TextStyle(color: Color(0xFFDC2626)),
+                          ),
+                        ),
+                      )
+                    else
+                      Expanded(
+                        child: ListView.separated(
+                          itemCount: rows.length,
+                          separatorBuilder: (_, __) => const Divider(height: 1),
+                          itemBuilder: (_, i) {
+                            final r = rows[i];
+                            final base = r['baseSalary'] as double;
+                            final pay = r['payable'] as double;
+                            return ListTile(
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                                vertical: 4,
+                              ),
+                              title: Text(
+                                '${r['name']} · ${r['role']}',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 14,
+                                ),
+                              ),
+                              subtitle: Text(
+                                'Worked: ${r['workedDays']}d  ·  Late: ${r['lateDays']}d  ·  Absent: ${r['absentDays']}d  ·  Base: ₹${base.toStringAsFixed(0)}/mo',
+                                style: const TextStyle(fontSize: 12.5),
+                              ),
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                    children: [
+                                      Text(
+                                        '₹${pay.toStringAsFixed(0)}',
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w800,
+                                          fontSize: 15,
+                                          color: Color(0xFF059669),
+                                        ),
+                                      ),
+                                      const Text(
+                                        'Payable',
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          color: Color(0xFF64748B),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(width: 6),
+                                  IconButton(
+                                    tooltip: 'Edit Monthly Salary',
+                                    onPressed: () => editSalary(r),
+                                    icon: const Icon(
+                                      Icons.edit_outlined,
+                                      size: 18,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: const Text('Close'),
+                ),
+                FilledButton.icon(
+                  onPressed: loadingMonth ? null : exportCsv,
+                  icon: const Icon(Icons.download_rounded, size: 18),
+                  label: const Text('Export Payroll CSV'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
   Future<void> _schedule() async {
     String? userId;
     final start = TextEditingController(text: '10:00'),

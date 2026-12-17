@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -6,6 +7,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../core/network/restaurant_api.dart';
+import '../../../core/services/report_download_service.dart';
 import '../../../core/storage/local_storage.dart';
 import '../../../core/services/location_service.dart';
 
@@ -47,7 +49,11 @@ class _AdminSettingsPanelState extends State<AdminSettingsPanel> {
       email = TextEditingController(),
       timezone = TextEditingController(),
       upiId = TextEditingController(),
-      upiPayeeName = TextEditingController();
+      upiPayeeName = TextEditingController(),
+      gstNumber = TextEditingController(),
+      fssaiNumber = TextEditingController(),
+      invoiceHeader = TextEditingController(),
+      invoiceFooter = TextEditingController();
   bool get canEditRestaurant =>
       ['Admin', 'Restaurant Admin', 'Super Admin'].contains(role);
   @override
@@ -87,6 +93,10 @@ class _AdminSettingsPanelState extends State<AdminSettingsPanel> {
       timezone,
       upiId,
       upiPayeeName,
+      gstNumber,
+      fssaiNumber,
+      invoiceHeader,
+      invoiceFooter,
     ]) {
       c.dispose();
     }
@@ -161,6 +171,10 @@ class _AdminSettingsPanelState extends State<AdminSettingsPanel> {
     timezone.text = '${branch['timezone'] ?? 'Asia/Kolkata'}';
     upiId.text = '${branch['upiId'] ?? ''}';
     upiPayeeName.text = '${branch['upiPayeeName'] ?? ''}';
+    gstNumber.text = '${branch['gstNumber'] ?? ''}';
+    fssaiNumber.text = '${branch['fssaiNumber'] ?? ''}';
+    invoiceHeader.text = '${branch['invoiceHeader'] ?? ''}';
+    invoiceFooter.text = '${branch['invoiceFooter'] ?? ''}';
     upiQrImageUrl = '${branch['upiQrImageUrl'] ?? ''}';
     upiQrFile = null;
     upiQrBytes = null;
@@ -199,6 +213,23 @@ class _AdminSettingsPanelState extends State<AdminSettingsPanel> {
               icon: const Icon(Icons.bolt, size: 16),
               label: const Text('Plans & Billing', style: TextStyle(fontWeight: FontWeight.bold)),
             ),
+            if (canEditRestaurant) ...[
+              OutlinedButton.icon(
+                onPressed: _openCouponsDialog,
+                icon: const Icon(Icons.local_offer_outlined, size: 16),
+                label: const Text('Coupons & Offers'),
+              ),
+              OutlinedButton.icon(
+                onPressed: _addBranchDialog,
+                icon: const Icon(Icons.add_business_outlined, size: 16),
+                label: const Text('+ Add Branch'),
+              ),
+              OutlinedButton.icon(
+                onPressed: _downloadFullBackup,
+                icon: const Icon(Icons.cloud_download_outlined, size: 16),
+                label: const Text('Backup Data'),
+              ),
+            ],
             IconButton(onPressed: _load, icon: const Icon(Icons.refresh)),
           ],
         ),
@@ -667,6 +698,44 @@ class _AdminSettingsPanelState extends State<AdminSettingsPanel> {
             'IANA timezone used for menu schedules · Example: Asia/Kolkata',
       ),
     ),
+    const SizedBox(height: 12),
+    Row(
+      children: [
+        Expanded(
+          child: TextFormField(
+            controller: gstNumber,
+            decoration: const InputDecoration(
+              labelText: 'GSTIN (printed on GST bills)',
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: TextFormField(
+            controller: fssaiNumber,
+            decoration: const InputDecoration(
+              labelText: 'FSSAI License No.',
+            ),
+          ),
+        ),
+      ],
+    ),
+    const SizedBox(height: 10),
+    TextFormField(
+      controller: invoiceHeader,
+      decoration: const InputDecoration(
+        labelText: 'Bill Header Note (optional)',
+        hintText: 'e.g. Pure Veg Family Restaurant',
+      ),
+    ),
+    const SizedBox(height: 10),
+    TextFormField(
+      controller: invoiceFooter,
+      decoration: const InputDecoration(
+        labelText: 'Bill Footer Message',
+        hintText: 'e.g. Thank you for dining with us! Visit again.',
+      ),
+    ),
   ]);
   Widget _card(String title, List<Widget> children) => Container(
     padding: const EdgeInsets.all(18),
@@ -805,6 +874,10 @@ class _AdminSettingsPanelState extends State<AdminSettingsPanel> {
         'upiId': upiId.text.trim(),
         'upiPayeeName': upiPayeeName.text.trim(),
         'upiQrImageUrl': upiQrImageUrl.trim(),
+        'gstNumber': gstNumber.text.trim(),
+        'fssaiNumber': fssaiNumber.text.trim(),
+        'invoiceHeader': invoiceHeader.text.trim(),
+        'invoiceFooter': invoiceFooter.text.trim(),
       });
       await _load();
       if (mounted) _message('Settings saved.');
@@ -812,6 +885,275 @@ class _AdminSettingsPanelState extends State<AdminSettingsPanel> {
       if (mounted) _message(RestaurantApi.messageFor(e));
     } finally {
       if (mounted) setState(() => saving = false);
+    }
+  }
+
+  Future<void> _openCouponsDialog() async {
+    List<Map<String, dynamic>> coupons = [];
+    bool loadingCoupons = true;
+    final codeCtrl = TextEditingController();
+    final valueCtrl = TextEditingController(text: '10');
+    final minOrderCtrl = TextEditingController(text: '0');
+    String discountType = 'percentage';
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (_, setDlg) {
+          if (loadingCoupons) {
+            loadingCoupons = false;
+            RestaurantApi.getAdminCoupons().then((rows) {
+              if (ctx.mounted) setDlg(() => coupons = rows);
+            }).catchError((_) {});
+          }
+          return AlertDialog(
+            title: const Text('Coupons & Promo Offers'),
+            content: SizedBox(
+              width: 540,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        SizedBox(
+                          width: 140,
+                          child: TextField(
+                            controller: codeCtrl,
+                            textCapitalization: TextCapitalization.characters,
+                            decoration: const InputDecoration(
+                              labelText: 'Code * (e.g. SAVE10)',
+                              isDense: true,
+                            ),
+                          ),
+                        ),
+                        SizedBox(
+                          width: 120,
+                          child: DropdownButtonFormField<String>(
+                            isExpanded: true,
+                            initialValue: discountType,
+                            decoration: const InputDecoration(
+                              labelText: 'Type',
+                              isDense: true,
+                            ),
+                            items: const [
+                              DropdownMenuItem(value: 'percentage', child: Text('% Off')),
+                              DropdownMenuItem(value: 'fixed', child: Text('Flat ₹')),
+                            ],
+                            onChanged: (v) =>
+                                setDlg(() => discountType = v ?? 'percentage'),
+                          ),
+                        ),
+                        SizedBox(
+                          width: 90,
+                          child: TextField(
+                            controller: valueCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                              labelText: 'Value *',
+                              isDense: true,
+                            ),
+                          ),
+                        ),
+                        SizedBox(
+                          width: 100,
+                          child: TextField(
+                            controller: minOrderCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                              labelText: 'Min Bill ₹',
+                              isDense: true,
+                            ),
+                          ),
+                        ),
+                        FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: const Color(0xFFD92D20),
+                          ),
+                          onPressed: () async {
+                            final c = codeCtrl.text.trim().toUpperCase();
+                            final val = double.tryParse(valueCtrl.text) ?? 0;
+                            if (c.length < 3 || val <= 0) return;
+                            try {
+                              await RestaurantApi.createCoupon({
+                                'code': c,
+                                'discountType': discountType,
+                                'discountValue': val,
+                                'minOrderAmount':
+                                    double.tryParse(minOrderCtrl.text) ?? 0,
+                                'isActive': true,
+                              });
+                              codeCtrl.clear();
+                              final refreshed =
+                                  await RestaurantApi.getAdminCoupons();
+                              if (ctx.mounted) setDlg(() => coupons = refreshed);
+                            } catch (e) {
+                              if (mounted) _message(RestaurantApi.messageFor(e));
+                            }
+                          },
+                          child: const Text('+ Create'),
+                        ),
+                      ],
+                    ),
+                    const Divider(height: 22),
+                    if (coupons.isEmpty)
+                      const Text(
+                        'No coupons created yet.',
+                        style: TextStyle(color: Color(0xFF6B7280)),
+                      )
+                    else
+                      ...coupons.map(
+                        (cp) => ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(
+                            '${cp['code']} · ${cp['discountType'] == 'percentage' ? '${cp['discountValue']}% OFF' : '₹${cp['discountValue']} OFF'}',
+                            style: const TextStyle(fontWeight: FontWeight.w800),
+                          ),
+                          subtitle: Text(
+                            'Min Bill ₹${cp['minOrderAmount'] ?? 0} · ${cp['isActive'] != false ? 'Active' : 'Inactive'}',
+                          ),
+                          trailing: IconButton(
+                            icon: const Icon(
+                              Icons.delete_outline_rounded,
+                              color: Color(0xFFD92D20),
+                              size: 18,
+                            ),
+                            onPressed: () async {
+                              await RestaurantApi.deleteCoupon('${cp['_id']}');
+                              final refreshed =
+                                  await RestaurantApi.getAdminCoupons();
+                              if (ctx.mounted) setDlg(() => coupons = refreshed);
+                            },
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Close'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    codeCtrl.dispose();
+    valueCtrl.dispose();
+    minOrderCtrl.dispose();
+  }
+
+  Future<void> _addBranchDialog() async {
+    final restId = '${restaurant['_id'] ?? ''}';
+    if (restId.isEmpty) return;
+    final bNameCtrl = TextEditingController();
+    final bAddrCtrl = TextEditingController();
+    final bCityCtrl = TextEditingController();
+    final bPhoneCtrl = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Add New Branch / Outlet'),
+        content: SizedBox(
+          width: 400,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: bNameCtrl,
+                decoration: const InputDecoration(labelText: 'Branch Name *'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: bAddrCtrl,
+                decoration: const InputDecoration(labelText: 'Address'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: bCityCtrl,
+                decoration: const InputDecoration(labelText: 'City'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: bPhoneCtrl,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(labelText: 'Branch Phone'),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFD92D20),
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Create Branch'),
+          ),
+        ],
+      ),
+    );
+    final bn = bNameCtrl.text.trim();
+    final ba = bAddrCtrl.text.trim();
+    final bc = bCityCtrl.text.trim();
+    final bp = bPhoneCtrl.text.trim();
+    bNameCtrl.dispose();
+    bAddrCtrl.dispose();
+    bCityCtrl.dispose();
+    bPhoneCtrl.dispose();
+    if (ok != true || bn.length < 2) return;
+    try {
+      await RestaurantApi.createBranch(restId, {
+        'name': bn,
+        'location': {'address': ba, 'city': bc, 'country': 'India'},
+        'contact': {'phone': bp},
+      });
+      await _load();
+      if (mounted) {
+        _message('Branch "$bn" created! Refresh page to switch to it.');
+      }
+    } catch (e) {
+      if (mounted) _message(RestaurantApi.messageFor(e));
+    }
+  }
+
+  Future<void> _downloadFullBackup() async {
+    if (widget.branchId == null) return;
+    try {
+      final results = await Future.wait([
+        RestaurantApi.getMenuItems(branchId: widget.branchId).catchError((_) => <Map<String, dynamic>>[]),
+        RestaurantApi.getTables(branchId: widget.branchId).catchError((_) => <Map<String, dynamic>>[]),
+        RestaurantApi.getInventory(branchId: widget.branchId).catchError((_) => <Map<String, dynamic>>[]),
+        RestaurantApi.getSuppliers(branchId: widget.branchId).catchError((_) => <Map<String, dynamic>>[]),
+      ]);
+      final backup = {
+        'exportedAt': DateTime.now().toIso8601String(),
+        'restaurant': restaurant,
+        'branch': branch,
+        'menuItems': results[0],
+        'tables': results[1],
+        'inventory': results[2],
+        'suppliers': results[3],
+      };
+      final stamp = DateTime.now().toIso8601String().split('T').first;
+      await downloadReportCsv(
+        const JsonEncoder.withIndent('  ').convert(backup),
+        'mehmaan-backup-$stamp.json',
+      );
+      if (mounted) _message('Full restaurant backup downloaded!');
+    } catch (e) {
+      if (mounted) _message(RestaurantApi.messageFor(e));
     }
   }
 

@@ -749,11 +749,35 @@ class RestaurantApi {
     return _records(response.data);
   }
 
+  static Future<List<Map<String, dynamic>>> getMonthlyAttendance({
+    required String branchId,
+    required String month,
+  }) async {
+    final response = await _client.get<Map<String, dynamic>>(
+      '/attendance',
+      queryParameters: {'branchId': branchId, 'month': month},
+    );
+    return _records(response.data);
+  }
+
   static Future<void> scheduleShift(Map<String, dynamic> body) async =>
       _client.post<void>('/attendance', data: body);
 
   static Future<void> clockAttendance(String id, bool clockIn) async => _client
       .post<void>('/attendance/$id/${clockIn ? 'clock-in' : 'clock-out'}');
+  static Future<Map<String, dynamic>> createBranch(
+    String restaurantId,
+    Map<String, dynamic> body,
+  ) async {
+    final response = await _client.post<Map<String, dynamic>>(
+      '/restaurants/$restaurantId/branches',
+      data: body,
+    );
+    return Map<String, dynamic>.from(
+      response.data?['data'] as Map? ?? const {},
+    );
+  }
+
   static Future<Map<String, dynamic>> getExecutiveDashboard(
     Map<String, dynamic> query,
   ) async {

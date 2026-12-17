@@ -3,18 +3,26 @@ const User = require('../../models/User.model');
 const { assertBranchAccess, isSuperAdmin } = require('../../utils/access-scope');
 const getBranchId = (req) => req.body?.branchId || req.query?.branchId || req.user.branchId;
 const dayRange = (raw) => { const start = raw ? new Date(raw) : new Date(); if (Number.isNaN(start.getTime())) return null; start.setUTCHours(0,0,0,0); return { start, end: new Date(start.getTime() + 86400000) }; };
+const monthRange = (raw) => {
+  const m = String(raw || '').match(/^(\d{4})-(\d{2})$/);
+  if (!m) return null;
+  const year = Number(m[1]);
+  const month = Number(m[2]) - 1;
+  if (month < 0 || month > 11) return null;
+  return { start: new Date(Date.UTC(year, month, 1)), end: new Date(Date.UTC(year, month + 1, 1)) };
+};
 
 exports.list = async (req, res, next) => {
   try {
     const branchId = getBranchId(req);
     if (!branchId && !isSuperAdmin(req.user)) return res.status(400).json({ success:false, message:'branchId is required' });
     if (branchId) await assertBranchAccess(req.user, branchId);
-    const range = dayRange(req.query.date);
-    if (!range) return res.status(400).json({ success:false, message:'Invalid attendance date' });
+    const range = req.query.month ? monthRange(req.query.month) : dayRange(req.query.date);
+    if (!range) return res.status(400).json({ success:false, message:'Invalid attendance date or month' });
     const query = { shiftDate: { $gte: range.start, $lt: range.end } };
     if (branchId) query.branchId = branchId;
     await Attendance.updateMany({ ...query, status: 'Scheduled', scheduledEnd: { $lt: new Date() }, clockIn: { $exists: false } }, { status: 'Absent' });
-    const records = await Attendance.find(query).populate('userId','name phone status').sort({ scheduledStart:1 }).lean();
+    const records = await Attendance.find(query).populate('userId','name phone status monthlySalary').sort({ scheduledStart:1 }).lean();
     res.json({ success:true, count:records.length, data:records });
   } catch(error){ next(error); }
 };

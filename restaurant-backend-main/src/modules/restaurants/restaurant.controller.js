@@ -123,6 +123,8 @@ exports.updateBranchSettings = async (req, res, next) => {
         if (req.body.googleReviewUrl !== undefined) updates.googleReviewUrl = String(req.body.googleReviewUrl || '').trim().slice(0, 300);
         if (req.body.gstNumber !== undefined) updates.gstNumber = String(req.body.gstNumber || '').trim().slice(0, 40);
         if (req.body.fssaiNumber !== undefined) updates.fssaiNumber = String(req.body.fssaiNumber || '').trim().slice(0, 40);
+        if (req.body.invoiceHeader !== undefined) updates.invoiceHeader = String(req.body.invoiceHeader || '').trim().slice(0, 140);
+        if (req.body.invoiceFooter !== undefined) updates.invoiceFooter = String(req.body.invoiceFooter || '').trim().slice(0, 200);
         const updated = await Branch.findByIdAndUpdate(branch._id, updates, { new:true, runValidators:true });
         res.json({ success:true, data:updated });
     } catch(error){ next(error); }

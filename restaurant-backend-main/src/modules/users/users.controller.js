@@ -93,6 +93,9 @@ exports.updateUser = async (req, res, next) => {
         for (const field of ['name', 'phone', 'email', 'status']) {
             if (req.body[field] !== undefined) updates[field] = req.body[field];
         }
+        if (req.body.monthlySalary !== undefined && Number.isFinite(Number(req.body.monthlySalary)) && Number(req.body.monthlySalary) >= 0) {
+            updates.monthlySalary = Math.round(Number(req.body.monthlySalary) * 100) / 100;
+        }
         if (req.body.permissions && typeof req.body.permissions === 'object') {
             const allowedPermKeys = [
                 'canGiveDiscount',
