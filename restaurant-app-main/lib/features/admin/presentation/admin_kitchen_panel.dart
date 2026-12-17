@@ -364,7 +364,7 @@ class _AdminKitchenPanelState extends State<AdminKitchenPanel> {
   String _shortId(String id) =>
       id.length > 6 ? id.substring(id.length - 6).toUpperCase() : id;
   Color _statusColor(String s) => switch (s) {
-    'Preparing' => const Color(0xFFD66A2C),
+    'Preparing' => const Color(0xFFD92D20),
     'Ready' => const Color(0xFF2F8A61),
     'Accepted' => const Color(0xFF3B74B9),
     _ => const Color(0xFFE5A12B),

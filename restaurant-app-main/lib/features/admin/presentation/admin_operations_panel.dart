@@ -52,7 +52,7 @@ class AdminOperationsPanel extends StatelessWidget {
     margin: const EdgeInsets.only(bottom: 14),
     padding: const EdgeInsets.all(14),
     decoration: BoxDecoration(
-      color: const Color(0xFFFFF1E7),
+      color: const Color(0xFFFEF2F2),
       borderRadius: BorderRadius.circular(14),
       border: Border.all(color: const Color(0xFFFFCDAA)),
     ),
@@ -76,7 +76,7 @@ class AdminOperationsPanel extends StatelessWidget {
           const SizedBox(width: 10),
           ElevatedButton.icon(
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFD66A2C),
+              backgroundColor: const Color(0xFFD92D20),
               foregroundColor: Colors.white,
               elevation: 0,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
@@ -369,99 +369,89 @@ class AdminOperationsPanel extends StatelessWidget {
   }) {
     final now = DateTime.now();
     const months = [
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'May',
-      'Jun',
-      'Jul',
-      'Aug',
-      'Sep',
-      'Oct',
-      'Nov',
-      'Dec',
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
     ];
-    return SizedBox(
-      height: 190,
+    return Container(
       width: double.infinity,
-      child: DecoratedBox(
-        decoration: const BoxDecoration(color: RoyalAdminColors.navy),
-        child: Stack(
-          children: [
-            const Positioned.fill(
-              child: IgnorePointer(
-                child: CustomPaint(painter: _OperationsArchPainter()),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 36, 16, 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFE5E7EB)),
+      ),
+      child: Wrap(
+        spacing: 12,
+        runSpacing: 10,
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              title,
-                              style: GoogleFonts.playfairDisplay(
-                                color: RoyalAdminColors.goldLight,
-                                fontSize: 24,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              subtitle,
-                              style: const TextStyle(
-                                color: Colors.white70,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 9,
-                          vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color: RoyalAdminColors.ivory,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(
-                              Icons.calendar_month_outlined,
-                              size: 17,
-                              color: RoyalAdminColors.gold,
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              '${now.day} ${months[now.month - 1]}',
-                              style: const TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
+                  Container(
+                    width: 4,
+                    height: 20,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFD92D20),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
                   ),
-                  const Spacer(),
-                  Wrap(spacing: 8, runSpacing: 6, children: badges),
+                  const SizedBox(width: 8),
+                  Text(
+                    title,
+                    style: GoogleFonts.inter(
+                      color: const Color(0xFF111827),
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.3,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF3F4F6),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.calendar_today_rounded,
+                          size: 12,
+                          color: Color(0xFF6B7280),
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          '${now.day} ${months[now.month - 1]}',
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF374151),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ],
               ),
-            ),
-          ],
-        ),
+              const SizedBox(height: 4),
+              Text(
+                subtitle,
+                style: const TextStyle(
+                  color: Color(0xFF6B7280),
+                  fontSize: 12.5,
+                ),
+              ),
+            ],
+          ),
+          Wrap(spacing: 8, runSpacing: 6, children: badges),
+        ],
       ),
     );
   }
@@ -846,7 +836,7 @@ class AdminOperationsPanel extends StatelessWidget {
                         children: [
                           Text(
                             '$table · Order ${_id(order['_id'])}',
-                            style: GoogleFonts.playfairDisplay(
+                            style: GoogleFonts.inter(
                               fontSize: 20,
                               fontWeight: FontWeight.w700,
                               color: const Color(0xFF0F172A),
@@ -1038,7 +1028,7 @@ class AdminOperationsPanel extends StatelessWidget {
                   value: 'sample',
                   child: ListTile(
                     dense: true,
-                    leading: Icon(Icons.auto_awesome, color: Color(0xFFD66A2C)),
+                    leading: Icon(Icons.auto_awesome, color: Color(0xFFD92D20)),
                     title: Text('Load hotel sample menu'),
                   ),
                 ),
@@ -1207,14 +1197,14 @@ class AdminOperationsPanel extends StatelessWidget {
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Icon(Icons.edit_note_rounded, size: 16, color: Color(0xFFD66A2C)),
+                                Icon(Icons.edit_note_rounded, size: 16, color: Color(0xFFD92D20)),
                                 SizedBox(width: 4),
                                 Text(
                                   'Manage Categories',
                                   style: TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.w600,
-                                    color: Color(0xFFD66A2C),
+                                    color: Color(0xFFD92D20),
                                   ),
                                 ),
                               ],
@@ -1297,7 +1287,7 @@ class AdminOperationsPanel extends StatelessWidget {
                 const SizedBox(height: 16),
                 FilledButton.tonalIcon(
                   onPressed: _writeBlocked ? null : () => _seedSampleHotelMenu(context),
-                  icon: const Icon(Icons.auto_awesome, color: Color(0xFFD66A2C)),
+                  icon: const Icon(Icons.auto_awesome, color: Color(0xFFD92D20)),
                   label: const Text('Add Hotel Sample Menu (Thalis, Mithai, Starters, Drinks)'),
                 ),
               ],
@@ -2297,7 +2287,7 @@ class AdminOperationsPanel extends StatelessWidget {
                       const SizedBox(height: 10),
                       Text(
                         '${item['name'] ?? 'Menu item'}',
-                        style: GoogleFonts.playfairDisplay(
+                        style: GoogleFonts.inter(
                           fontSize: 25,
                           fontWeight: FontWeight.w700,
                         ),
@@ -2517,7 +2507,7 @@ class AdminOperationsPanel extends StatelessWidget {
                         ),
                         child: const Icon(
                           Icons.restaurant_menu_rounded,
-                          color: Color(0xFFD66A2C),
+                          color: Color(0xFFD92D20),
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -3267,7 +3257,7 @@ class AdminOperationsPanel extends StatelessWidget {
                               contentPadding: EdgeInsets.zero,
                               leading: const Icon(
                                 Icons.schedule,
-                                color: Color(0xFFD66A2C),
+                                color: Color(0xFFD92D20),
                               ),
                               title: Text(
                                 publishAt == null

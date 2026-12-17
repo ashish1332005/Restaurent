@@ -18,7 +18,7 @@ class SuperAdminDashboardScreen extends StatefulWidget {
 
 class _SuperAdminDashboardScreenState extends State<SuperAdminDashboardScreen> {
   static const ink = Color(0xFF241B17),
-      saffron = Color(0xFFD66A2C),
+      saffron = Color(0xFFD92D20),
       green = Color(0xFF2F8A61);
   static const sections = [
     'overview',
@@ -208,7 +208,7 @@ class _SuperAdminDashboardScreenState extends State<SuperAdminDashboardScreen> {
           children: [
             Text(
               labels[selected],
-              style: GoogleFonts.playfairDisplay(
+              style: GoogleFonts.inter(
                 fontSize: 31,
                 fontWeight: FontWeight.w700,
                 color: ink,
@@ -547,7 +547,7 @@ class _SuperAdminDashboardScreenState extends State<SuperAdminDashboardScreen> {
                     const SizedBox(height: 18),
                     Text(
                       '${plan['price']}',
-                      style: GoogleFonts.playfairDisplay(
+                      style: GoogleFonts.inter(
                         fontSize: 29,
                         fontWeight: FontWeight.w700,
                       ),
@@ -929,7 +929,7 @@ class _SuperAdminDashboardScreenState extends State<SuperAdminDashboardScreen> {
               Text(title, style: const TextStyle(color: Color(0xFF667085))),
               Text(
                 value,
-                style: GoogleFonts.playfairDisplay(
+                style: GoogleFonts.inter(
                   fontSize: 25,
                   fontWeight: FontWeight.w700,
                 ),
@@ -1045,7 +1045,7 @@ class _SuperAdminDashboardScreenState extends State<SuperAdminDashboardScreen> {
   BoxDecoration _box() => BoxDecoration(
     color: Colors.white,
     borderRadius: BorderRadius.circular(18),
-    border: Border.all(color: const Color(0xFFE6DED2)),
+    border: Border.all(color: const Color(0xFFE5E7EB)),
   );
   Future<void> _logout() async {
     await LocalStorage.clearToken();

@@ -2,14 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 abstract final class RoyalAdminColors {
-  static const navy = Color(0xFF071A31);
-  static const navySoft = Color(0xFF102B50);
-  static const ivory = Color(0xFFFFFBF4);
-  static const gold = Color(0xFFC99232);
-  static const goldLight = Color(0xFFF4D38B);
-  static const line = Color(0xFFE9DCCD);
-  static const ink = Color(0xFF142033);
-  static const muted = Color(0xFF6D7480);
+  static const navy = Color(0xFF111827);
+  static const navySoft = Color(0xFF1F2937);
+  static const ivory = Color(0xFFF6F7F9);
+  static const gold = Color(0xFFD92D20);
+  static const goldLight = Color(0xFFFEE2E2);
+  static const line = Color(0xFFE5E7EB);
+  static const ink = Color(0xFF111827);
+  static const muted = Color(0xFF6B7280);
 }
 
 class RoyalAdminSurface extends StatelessWidget {
@@ -24,9 +24,9 @@ class RoyalAdminSurface extends StatelessWidget {
   final VoidCallback? onTap;
   @override
   Widget build(BuildContext context) => Material(
-    color: Colors.white.withValues(alpha: .92),
+    color: Colors.white,
     shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(12),
       side: const BorderSide(color: RoyalAdminColors.line),
     ),
     clipBehavior: Clip.antiAlias,

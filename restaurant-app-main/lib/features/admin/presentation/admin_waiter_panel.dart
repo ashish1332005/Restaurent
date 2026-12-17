@@ -243,7 +243,7 @@ class _AdminWaiterPanelState extends State<AdminWaiterPanel> {
               padding: const EdgeInsets.all(16),
               child: Row(
                 children: [
-                  Icon(icon, color: const Color(0xFFD66A2C)),
+                  Icon(icon, color: const Color(0xFFD92D20)),
                   const SizedBox(width: 9),
                   Text(
                     title,
@@ -284,7 +284,7 @@ class _AdminWaiterPanelState extends State<AdminWaiterPanel> {
         backgroundColor: const Color(0xFFFFF1D6),
         child: Icon(
           _requestIcon('${r['type']}'),
-          color: const Color(0xFFD66A2C),
+          color: const Color(0xFFD92D20),
         ),
       ),
       title: Text(
@@ -507,7 +507,7 @@ class _AdminWaiterPanelState extends State<AdminWaiterPanel> {
   BoxDecoration _box() => BoxDecoration(
     color: HospitalityColors.surface,
     borderRadius: BorderRadius.circular(HospitalityRadius.medium),
-    border: Border.all(color: const Color(0xFFE6DED2)),
+    border: Border.all(color: const Color(0xFFE5E7EB)),
   );
   void _message(String text) => ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(content: Text(text), behavior: SnackBarBehavior.floating),

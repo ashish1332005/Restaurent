@@ -218,7 +218,7 @@ class _AdminStaffPanelState extends State<AdminStaffPanel> {
                 child: Text(
                   _initials('${user['name']}'),
                   style: const TextStyle(
-                    color: Color(0xFFD66A2C),
+                    color: Color(0xFFD92D20),
                     fontWeight: FontWeight.w800,
                   ),
                 ),
@@ -574,7 +574,7 @@ class _AdminStaffPanelState extends State<AdminStaffPanel> {
   BoxDecoration _box() => BoxDecoration(
     color: Colors.white,
     borderRadius: BorderRadius.circular(18),
-    border: Border.all(color: const Color(0xFFE6DED2)),
+    border: Border.all(color: const Color(0xFFE5E7EB)),
   );
   void _message(String text) => ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(content: Text(text), behavior: SnackBarBehavior.floating),

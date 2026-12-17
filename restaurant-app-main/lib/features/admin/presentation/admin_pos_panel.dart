@@ -2224,7 +2224,7 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
                     label: 'Digital Wallet',
                     subtitle: 'Paytm, Amazon Pay wallet balance',
                     icon: Icons.account_balance_wallet_outlined,
-                    iconColor: Color(0xFFD66A2C),
+                    iconColor: Color(0xFFD92D20),
                   ),
                   HeadlessSelectItem(
                     value: 'Split',

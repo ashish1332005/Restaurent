@@ -180,7 +180,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     decoration: BoxDecoration(
       color: Colors.white,
       borderRadius: BorderRadius.circular(12),
-      border: Border.all(color: const Color(0xFFE6DED2)),
+      border: Border.all(color: const Color(0xFFE5E7EB)),
     ),
     child: DropdownButtonHideUnderline(
       child: DropdownButton<String>(
@@ -390,7 +390,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               const SizedBox(width: 12),
               Text(
                 'Mehmaan',
-                style: GoogleFonts.playfairDisplay(
+                style: GoogleFonts.inter(
                   color: Colors.white,
                   fontSize: 21,
                   fontWeight: FontWeight.w700,
@@ -814,7 +814,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                       const SizedBox(width: 8),
                       _dashboardActionChip(
                         icon: Icons.soup_kitchen_rounded,
-                        color: const Color(0xFFD66A2C),
+                        color: const Color(0xFFD92D20),
                         label: 'Kitchen KDS',
                         onTap: () {
                           HapticFeedback.selectionClick();
@@ -882,7 +882,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                   ),
                   RoyalInsightTile(
                     icon: Icons.trending_down_rounded,
-                    color: const Color(0xFFD66A2C),
+                    color: const Color(0xFFD92D20),
                     title: 'Low selling dishes',
                     value: '${lowSelling.length} tracked',
                   ),
@@ -1599,7 +1599,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     children: [
                       Text(
                         'Namaste, Owner',
-                        style: GoogleFonts.playfairDisplay(
+                        style: GoogleFonts.inter(
                           color: RoyalAdminColors.goldLight,
                           fontSize: 23,
                           fontWeight: FontWeight.w700,

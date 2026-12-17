@@ -148,7 +148,7 @@ class _AdminReportsPanelState extends State<AdminReportsPanel> {
           children: [
             Text(
               'Reports & insights',
-              style: GoogleFonts.playfairDisplay(
+              style: GoogleFonts.inter(
                 fontSize: 27,
                 fontWeight: FontWeight.w700,
               ),
@@ -1938,7 +1938,7 @@ class _AdminReportsPanelState extends State<AdminReportsPanel> {
   BoxDecoration _box() => BoxDecoration(
     color: Colors.white,
     borderRadius: BorderRadius.circular(18),
-    border: Border.all(color: const Color(0xFFE6DED2)),
+    border: Border.all(color: const Color(0xFFE5E7EB)),
   );
   void _message(String text) => ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(content: Text(text), behavior: SnackBarBehavior.floating),

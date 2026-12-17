@@ -179,7 +179,7 @@ class _AdminSettingsPanelState extends State<AdminSettingsPanel> {
           children: [
             Text(
               'Restaurant settings',
-              style: GoogleFonts.playfairDisplay(
+              style: GoogleFonts.inter(
                 fontSize: 27,
                 fontWeight: FontWeight.w700,
               ),
@@ -190,8 +190,8 @@ class _AdminSettingsPanelState extends State<AdminSettingsPanel> {
               _tag('${restaurant['subscriptionStatus'] ?? 'Unknown'}'),
             OutlinedButton.icon(
               style: OutlinedButton.styleFrom(
-                foregroundColor: const Color(0xFFD66A2C),
-                side: const BorderSide(color: Color(0xFFD66A2C)),
+                foregroundColor: const Color(0xFFD92D20),
+                side: const BorderSide(color: Color(0xFFD92D20)),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               ),
@@ -824,7 +824,7 @@ class _AdminSettingsPanelState extends State<AdminSettingsPanel> {
     child: Text(
       text,
       style: const TextStyle(
-        color: Color(0xFFD66A2C),
+        color: Color(0xFFD92D20),
         fontWeight: FontWeight.w700,
       ),
     ),
@@ -832,7 +832,7 @@ class _AdminSettingsPanelState extends State<AdminSettingsPanel> {
   BoxDecoration _box() => BoxDecoration(
     color: Colors.white,
     borderRadius: BorderRadius.circular(18),
-    border: Border.all(color: const Color(0xFFE6DED2)),
+    border: Border.all(color: const Color(0xFFE5E7EB)),
   );
   void _message(String text) => ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(content: Text(text), behavior: SnackBarBehavior.floating),

@@ -2,18 +2,18 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 abstract final class HospitalityColors {
-  static const saffron = Color(0xFFC99232);
-  static const saffronDark = Color(0xFF9B6D1C);
-  static const turmeric = Color(0xFFE6B84E);
-  static const leaf = Color(0xFF237A59);
-  static const ink = Color(0xFF071A31);
-  static const mutedInk = Color(0xFF667085);
-  static const canvas = Color(0xFFFFFCF7);
+  static const saffron = Color(0xFFD92D20);
+  static const saffronDark = Color(0xFFB42318);
+  static const turmeric = Color(0xFFD97706);
+  static const leaf = Color(0xFF15803D);
+  static const ink = Color(0xFF111827);
+  static const mutedInk = Color(0xFF6B7280);
+  static const canvas = Color(0xFFF6F7F9);
   static const surface = Colors.white;
-  static const softSaffron = Color(0xFFFFF1D6);
-  static const softLeaf = Color(0xFFE5F4EB);
-  static const outline = Color(0xFFE6DED2);
-  static const danger = Color(0xFFB42318);
+  static const softSaffron = Color(0xFFFEF2F2);
+  static const softLeaf = Color(0xFFECFDF5);
+  static const outline = Color(0xFFE5E7EB);
+  static const danger = Color(0xFFDC2626);
 }
 
 abstract final class HospitalitySpace {
@@ -22,7 +22,7 @@ abstract final class HospitalitySpace {
 }
 
 abstract final class HospitalityRadius {
-  static const small = 10.0, medium = 16.0, large = 24.0, pill = 999.0;
+  static const small = 8.0, medium = 12.0, large = 16.0, pill = 999.0;
 }
 
 abstract final class HospitalityTheme {
@@ -35,54 +35,57 @@ abstract final class HospitalityTheme {
       error: HospitalityColors.danger,
       outline: HospitalityColors.outline,
     );
-    final base = GoogleFonts.dmSansTextTheme();
+    final base = GoogleFonts.interTextTheme();
     final text = base.copyWith(
-      displaySmall: GoogleFonts.playfairDisplay(
-        fontSize: 36,
-        height: 1.08,
-        fontWeight: FontWeight.w700,
-        color: HospitalityColors.ink,
-      ),
-      headlineMedium: GoogleFonts.playfairDisplay(
+      displaySmall: GoogleFonts.inter(
         fontSize: 28,
-        height: 1.12,
+        height: 1.15,
+        letterSpacing: -0.5,
+        fontWeight: FontWeight.w800,
+        color: HospitalityColors.ink,
+      ),
+      headlineMedium: GoogleFonts.inter(
+        fontSize: 24,
+        height: 1.2,
+        letterSpacing: -0.4,
+        fontWeight: FontWeight.w800,
+        color: HospitalityColors.ink,
+      ),
+      headlineSmall: GoogleFonts.inter(
+        fontSize: 20,
+        letterSpacing: -0.3,
+        fontWeight: FontWeight.w800,
+        color: HospitalityColors.ink,
+      ),
+      titleLarge: GoogleFonts.inter(
+        fontSize: 17,
         fontWeight: FontWeight.w700,
         color: HospitalityColors.ink,
       ),
-      headlineSmall: GoogleFonts.dmSans(
-        fontSize: 22,
+      titleMedium: GoogleFonts.inter(
+        fontSize: 15,
         fontWeight: FontWeight.w700,
         color: HospitalityColors.ink,
       ),
-      titleLarge: GoogleFonts.dmSans(
-        fontSize: 18,
-        fontWeight: FontWeight.w700,
-        color: HospitalityColors.ink,
-      ),
-      titleMedium: GoogleFonts.dmSans(
-        fontSize: 16,
-        fontWeight: FontWeight.w700,
-        color: HospitalityColors.ink,
-      ),
-      bodyLarge: GoogleFonts.dmSans(
-        fontSize: 16,
+      bodyLarge: GoogleFonts.inter(
+        fontSize: 15,
         height: 1.45,
         color: HospitalityColors.ink,
       ),
-      bodyMedium: GoogleFonts.dmSans(
-        fontSize: 14,
+      bodyMedium: GoogleFonts.inter(
+        fontSize: 13.5,
         height: 1.45,
         color: HospitalityColors.ink,
       ),
-      bodySmall: GoogleFonts.dmSans(
+      bodySmall: GoogleFonts.inter(
         fontSize: 12,
         height: 1.4,
         color: HospitalityColors.mutedInk,
       ),
-      labelLarge: GoogleFonts.dmSans(fontSize: 14, fontWeight: FontWeight.w700),
+      labelLarge: GoogleFonts.inter(fontSize: 13.5, fontWeight: FontWeight.w700),
     );
     final rounded = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(HospitalityRadius.medium),
+      borderRadius: BorderRadius.circular(HospitalityRadius.small),
     );
     OutlineInputBorder inputBorder(Color color, [double width = 1]) =>
         OutlineInputBorder(
@@ -99,7 +102,7 @@ abstract final class HospitalityTheme {
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
-        backgroundColor: HospitalityColors.canvas,
+        backgroundColor: HospitalityColors.surface,
         foregroundColor: HospitalityColors.ink,
         titleTextStyle: text.titleLarge,
         surfaceTintColor: Colors.transparent,
@@ -109,63 +112,67 @@ abstract final class HospitalityTheme {
         elevation: 0,
         color: HospitalityColors.surface,
         surfaceTintColor: Colors.transparent,
-        shape: rounded.copyWith(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(HospitalityRadius.medium),
           side: const BorderSide(color: HospitalityColors.outline),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: HospitalityColors.surface,
+        fillColor: const Color(0xFFF9FAFB),
         contentPadding: const EdgeInsets.symmetric(
-          horizontal: 16,
-          vertical: 14,
+          horizontal: 14,
+          vertical: 12,
         ),
-        labelStyle: const TextStyle(color: HospitalityColors.mutedInk),
-        hintStyle: const TextStyle(color: Color(0xFF9B8D87)),
+        labelStyle: const TextStyle(
+          color: HospitalityColors.mutedInk,
+          fontSize: 13,
+        ),
+        hintStyle: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 13),
         prefixIconColor: HospitalityColors.mutedInk,
         suffixIconColor: HospitalityColors.mutedInk,
-        border: inputBorder(HospitalityColors.outline),
-        enabledBorder: inputBorder(HospitalityColors.outline),
+        border: inputBorder(const Color(0xFFD1D5DB)),
+        enabledBorder: inputBorder(const Color(0xFFD1D5DB)),
         focusedBorder: inputBorder(HospitalityColors.saffron, 1.5),
         errorBorder: inputBorder(HospitalityColors.danger),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          minimumSize: const Size(48, 48),
+          minimumSize: const Size(44, 42),
           elevation: 0,
           foregroundColor: Colors.white,
           backgroundColor: HospitalityColors.saffron,
           disabledBackgroundColor: HospitalityColors.outline,
           shape: rounded,
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
           textStyle: text.labelLarge,
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          minimumSize: const Size(48, 48),
+          minimumSize: const Size(44, 42),
+          backgroundColor: HospitalityColors.saffron,
+          foregroundColor: Colors.white,
           shape: rounded,
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
           textStyle: text.labelLarge,
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          minimumSize: const Size(48, 48),
+          minimumSize: const Size(44, 42),
           foregroundColor: HospitalityColors.ink,
-          side: const BorderSide(color: HospitalityColors.outline),
+          side: const BorderSide(color: Color(0xFFD1D5DB)),
           shape: rounded,
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           textStyle: text.labelLarge,
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          foregroundColor: HospitalityColors.saffronDark,
-          minimumSize: const Size(44, 44),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(HospitalityRadius.small),
-          ),
+          foregroundColor: HospitalityColors.saffron,
+          minimumSize: const Size(40, 38),
+          shape: rounded,
           textStyle: text.labelLarge,
         ),
       ),
@@ -174,16 +181,16 @@ abstract final class HospitalityTheme {
         selectedColor: HospitalityColors.softSaffron,
         side: const BorderSide(color: HospitalityColors.outline),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(HospitalityRadius.pill),
+          borderRadius: BorderRadius.circular(HospitalityRadius.small),
         ),
         labelStyle: text.bodySmall?.copyWith(fontWeight: FontWeight.w600),
       ),
       dialogTheme: DialogThemeData(
-        elevation: 8,
+        elevation: 6,
         backgroundColor: HospitalityColors.surface,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(HospitalityRadius.large),
+          borderRadius: BorderRadius.circular(HospitalityRadius.medium),
         ),
       ),
       bottomSheetTheme: const BottomSheetThemeData(
