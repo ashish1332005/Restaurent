@@ -1354,7 +1354,6 @@ class _AdminInventoryPanelState extends State<AdminInventoryPanel> {
             try {
               final file = await FilePicker.pickFile(
                 type: FileType.image,
-                withData: true,
               );
               if (file == null) {
                 setDlg(() {
@@ -1363,9 +1362,11 @@ class _AdminInventoryPanelState extends State<AdminInventoryPanel> {
                 });
                 return;
               }
-              final bytes = file.bytes ?? await file.readAsBytes();
+              final bytes = await file.readAsBytes();
               final b64 = base64Encode(bytes);
-              final ext = (file.extension ?? 'jpg').toLowerCase();
+              final ext = file.name.contains('.')
+                  ? file.name.split('.').last.toLowerCase()
+                  : 'jpg';
               final mime = ext == 'png'
                   ? 'image/png'
                   : ext == 'webp'
