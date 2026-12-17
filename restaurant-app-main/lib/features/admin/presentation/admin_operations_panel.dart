@@ -5595,7 +5595,13 @@ class AdminOperationsPanel extends StatelessWidget {
     final base = configured.trim().replaceFirst(RegExp(r'/$'), '');
     if (base.isNotEmpty) return '$base/?table=${Uri.encodeComponent(target)}';
     if (kIsWeb && Uri.base.hasAuthority) {
-      return '${Uri.base.origin}/?table=${Uri.encodeComponent(target)}';
+      if (Uri.base.host.endsWith('github.io') &&
+          Uri.base.pathSegments.isNotEmpty) {
+        return '${Uri.base.origin}/${Uri.base.pathSegments.first}/?table=${Uri.encodeComponent(target)}';
+      }
+      if (!Uri.base.host.endsWith('github.io')) {
+        return '${Uri.base.origin}/?table=${Uri.encodeComponent(target)}';
+      }
     }
     // High-performance GitHub Pages web menu with zero cold starts and instant CDN delivery
     return 'https://ashish1332005.github.io/Restaurent/?table=${Uri.encodeComponent(target)}';
