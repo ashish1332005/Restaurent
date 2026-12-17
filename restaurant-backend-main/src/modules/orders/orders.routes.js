@@ -16,7 +16,7 @@ router.route('/')
     .get(authorize('Super Admin', 'Restaurant Admin', 'Manager', 'Waiter', 'Kitchen', 'Cashier'), getOrders);
 
 router.route('/:id/status')
-    .patch(authorize('Super Admin', 'Restaurant Admin', 'Manager', 'Waiter', 'Kitchen'), updateOrderStatus);
+    .patch(authorize('Super Admin', 'Restaurant Admin', 'Manager', 'Waiter', 'Kitchen', 'Cashier'), updateOrderStatus);
 
 router.route('/:id/bill')
     .post(authorize('Super Admin', 'Restaurant Admin', 'Manager', 'Cashier'), createBill);

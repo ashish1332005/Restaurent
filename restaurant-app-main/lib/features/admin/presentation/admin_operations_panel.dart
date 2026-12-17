@@ -4676,31 +4676,34 @@ class AdminOperationsPanel extends StatelessWidget {
     if (res == null) return;
     try {
       String? lastId;
+      double remainingCash = cashSplit.clamp(0, runningTotal);
       for (final o in running) {
         final oid = '${o['_id'] ?? ''}';
         if (oid.isEmpty) continue;
         lastId = oid;
         final oTotal = (o['total'] as num? ?? 0).toDouble();
-        final payload = method == 'Split'
-            ? {
-                'paymentMethod': 'Split',
-                'splitPayments': [
-                  {
-                    'paymentMethod': 'Cash',
-                    'amount': double.parse(
-                      cashSplit.clamp(0.01, oTotal - 0.01).toStringAsFixed(2),
-                    ),
-                  },
-                  {
-                    'paymentMethod': 'UPI',
-                    'amount': double.parse(
-                      (oTotal - cashSplit.clamp(0.01, oTotal - 0.01))
-                          .toStringAsFixed(2),
-                    ),
-                  },
-                ],
-              }
-            : {'paymentMethod': method};
+        Map<String, dynamic> payload;
+        if (method == 'Split') {
+          if (remainingCash >= oTotal - 0.005) {
+            payload = {'paymentMethod': 'Cash'};
+            remainingCash = (remainingCash - oTotal).clamp(0, runningTotal);
+          } else if (remainingCash <= 0.005) {
+            payload = {'paymentMethod': 'UPI'};
+          } else {
+            final cashPart = double.parse(remainingCash.toStringAsFixed(2));
+            final upiPart = double.parse((oTotal - cashPart).toStringAsFixed(2));
+            payload = {
+              'paymentMethod': 'Split',
+              'splitPayments': [
+                {'paymentMethod': 'Cash', 'amount': cashPart},
+                {'paymentMethod': 'UPI', 'amount': upiPart},
+              ],
+            };
+            remainingCash = 0;
+          }
+        } else {
+          payload = {'paymentMethod': method};
+        }
         await RestaurantApi.createBill(oid, payload);
       }
       await RestaurantApi.updateTableStatus('${table['_id']}', 'Available');

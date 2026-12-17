@@ -9,6 +9,7 @@ const InventoryMovement = require('../../models/InventoryMovement.model');
 const AuditLog = require('../../models/AuditLog.model');
 const socketService = require('../../services/socket.service');
 const { assertBranchAccess, isSuperAdmin } = require('../../utils/access-scope');
+const { hasPermission } = require('../../middlewares/rbac.middleware');
 const { recordPaidCustomerOrder } = require('../../services/customer-loyalty.service');
 
 const getRequestedBranchId = (req) => req.body?.branchId || req.query?.branchId || req.user.branchId;
@@ -18,6 +19,7 @@ const canChangeStatus = (roleName, from, to) => {
     if (roleName === 'Super Admin' || roleName === 'Restaurant Admin' || roleName === 'Manager') {
         return to !== 'Paid' && from !== 'Paid';
     }
+    if (roleName === 'Cashier') return to === 'Cancelled' && from !== 'Paid' && from !== 'Cancelled';
     if (roleName === 'Kitchen') return (from === 'Pending' || from === 'Accepted') && to === 'Preparing' || from === 'Preparing' && to === 'Ready';
     if (roleName === 'Waiter') return from === 'Pending' && to === 'Accepted' || from === 'Ready' && to === 'Served' || from === 'Served' && to === 'Bill Requested';
     return false;
@@ -140,6 +142,13 @@ exports.createOrder = async (req, res, next) => {
         if (!staffRoles.has(roleName)) return res.status(403).json({ success: false, message: 'Only authorized staff can create orders' });
         const branchId = getRequestedBranchId(req);
         await assertBranchAccess(req.user, branchId);
+        const clientOrderId = String(req.body.clientOrderId || '').trim().slice(0, 80);
+        if (clientOrderId) {
+            const duplicate = await Order.findOne({ branchId, clientOrderId });
+            if (duplicate) {
+                return res.status(200).json({ success: true, data: duplicate, duplicate: true });
+            }
+        }
         const tableId = req.body.tableId || null;
         let tableSection = '';
         if (tableId) {
@@ -182,6 +191,9 @@ exports.createOrder = async (req, res, next) => {
             return { menuItem: menuItem._id, quantity, price, selectedVariant, selectedAddOns, notes: String(requested.notes || '').trim().slice(0, 300) };
         });
         const manualDiscount = Math.max(0, Number(req.body.manualDiscount || 0));
+        if ((manualDiscount > 0 || Boolean(req.body.complimentary)) && !hasPermission(req.user, 'canGiveDiscount', true)) {
+            return res.status(403).json({ success: false, message: 'Permission denied: Discounts are disabled for your account' });
+        }
         const maxManualDiscount = Math.max(0, subTotal - itemDiscount + tax);
         if (manualDiscount > maxManualDiscount) return res.status(400).json({ success: false, message: 'Discount exceeds order total' });
         subTotal = Math.round(subTotal * 100) / 100;
@@ -230,6 +242,7 @@ exports.createOrder = async (req, res, next) => {
             couponDiscount,
             total: finalTotal,
             kitchenNotes: String(req.body.kitchenNotes || '').trim().slice(0, 500),
+            ...(clientOrderId ? { clientOrderId } : {}),
             paymentStatus: isComplimentary ? 'Paid' : 'Unpaid',
             status: 'Pending'
         });
@@ -262,7 +275,20 @@ exports.getOrders = async (req, res, next) => {
         if (branchId) await assertBranchAccess(req.user, branchId);
         const query = branchId ? { branchId } : {};
         if (req.query.status) query.status = req.query.status;
-        const orders = await Order.find(query).populate('tableId', 'name').populate('userId', 'name role').populate('items.menuItem', 'name');
+        if (req.query.startDate || req.query.endDate) {
+            query.createdAt = {
+                ...(req.query.startDate ? { $gte: new Date(req.query.startDate) } : {}),
+                ...(req.query.endDate ? { $lte: new Date(req.query.endDate) } : {})
+            };
+        }
+        const parsedLimit = Number.parseInt(req.query.limit, 10);
+        const limit = Number.isInteger(parsedLimit) && parsedLimit > 0 ? Math.min(parsedLimit, 500) : 200;
+        const orders = await Order.find(query)
+            .sort({ createdAt: -1 })
+            .limit(limit)
+            .populate('tableId', 'name')
+            .populate('userId', 'name role')
+            .populate('items.menuItem', 'name');
         res.status(200).json({ success: true, count: orders.length, data: orders });
     } catch (error) {
         next(error);
@@ -275,6 +301,9 @@ exports.updateOrderStatus = async (req, res, next) => {
         if (!order) return res.status(404).json({ success: false, message: 'Order not found' });
         await assertBranchAccess(req.user, order.branchId);
         const nextStatus = req.body.status;
+        if (nextStatus === 'Cancelled' && !hasPermission(req.user, 'canCancelOrder', true)) {
+            return res.status(403).json({ success: false, message: 'Permission denied: Order cancellation is disabled for your account' });
+        }
         if (!canChangeStatus(req.user.role?.name, order.status, nextStatus)) {
             return res.status(403).json({ success: false, message: `Cannot change order from ${order.status} to ${nextStatus}` });
         }
@@ -344,9 +373,8 @@ exports.createBill = async (req, res, next) => {
         const existingOrder = await Order.findById(req.params.id);
         if (!existingOrder) return res.status(404).json({ success: false, message: 'Order not found' });
         await assertBranchAccess(req.user, existingOrder.branchId);
-        const servedForBilling = ['Served', 'Bill Requested'].includes(existingOrder.status);
-        const posPrepayment = ['Admin', 'Cashier'].includes(existingOrder.source) && ['Pending', 'Accepted', 'Preparing', 'Ready'].includes(existingOrder.status);
-        if (!servedForBilling && !posPrepayment) return res.status(409).json({ success: false, message: 'Order is not eligible for billing yet' });
+        const billableStatuses = new Set(['Pending', 'Accepted', 'Preparing', 'Ready', 'Served', 'Customer Finished', 'Bill Requested']);
+        if (!billableStatuses.has(existingOrder.status)) return res.status(409).json({ success: false, message: 'Cancelled or already completed order cannot be billed' });
         if (existingOrder.paymentStatus === 'Paid') return res.status(409).json({ success: false, message: 'Order is already paid' });
         let splitPayments = [];
         if (paymentMethod === 'Split') {

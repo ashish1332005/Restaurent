@@ -426,31 +426,34 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
     setState(() => busy = true);
     try {
       String? lastOrderId;
+      double remainingCash = cashSplitAmt.clamp(0, runningTotal);
       for (final o in running) {
         final oid = '${o['_id'] ?? ''}';
         if (oid.isEmpty) continue;
         lastOrderId = oid;
         final oTotal = (o['total'] as num? ?? 0).toDouble();
-        final paymentPayload = method == 'Split'
-            ? {
-                'paymentMethod': 'Split',
-                'splitPayments': [
-                  {
-                    'paymentMethod': 'Cash',
-                    'amount': double.parse(
-                      cashSplitAmt.clamp(0.01, oTotal - 0.01).toStringAsFixed(2),
-                    ),
-                  },
-                  {
-                    'paymentMethod': 'UPI',
-                    'amount': double.parse(
-                      (oTotal - cashSplitAmt.clamp(0.01, oTotal - 0.01))
-                          .toStringAsFixed(2),
-                    ),
-                  },
-                ],
-              }
-            : {'paymentMethod': method};
+        Map<String, dynamic> paymentPayload;
+        if (method == 'Split') {
+          if (remainingCash >= oTotal - 0.005) {
+            paymentPayload = {'paymentMethod': 'Cash'};
+            remainingCash = (remainingCash - oTotal).clamp(0, runningTotal);
+          } else if (remainingCash <= 0.005) {
+            paymentPayload = {'paymentMethod': 'UPI'};
+          } else {
+            final cashPart = double.parse(remainingCash.toStringAsFixed(2));
+            final upiPart = double.parse((oTotal - cashPart).toStringAsFixed(2));
+            paymentPayload = {
+              'paymentMethod': 'Split',
+              'splitPayments': [
+                {'paymentMethod': 'Cash', 'amount': cashPart},
+                {'paymentMethod': 'UPI', 'amount': upiPart},
+              ],
+            };
+            remainingCash = 0;
+          }
+        } else {
+          paymentPayload = {'paymentMethod': method};
+        }
         await RestaurantApi.createBill(oid, paymentPayload);
       }
       if (tableId != null && tableId!.isNotEmpty) {
@@ -483,11 +486,55 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
     super.dispose();
   }
 
+  String get _activePricingArea {
+    if (orderType == 'Delivery') return 'Delivery';
+    if (orderType == 'Dine-In' && tableId != null && tableId!.isNotEmpty) {
+      for (final t in widget.tables) {
+        if ('${t['_id']}' == tableId) {
+          return '${t['section'] ?? ''}'.trim();
+        }
+      }
+    }
+    return '';
+  }
+
+  double _effectiveBasePrice(Map<String, dynamic> item) {
+    final area = _activePricingArea.toLowerCase();
+    if (area.isNotEmpty) {
+      final areaPrices = (item['areaPrices'] as List? ?? const []).whereType<Map>();
+      for (final ap in areaPrices) {
+        if ('${ap['area'] ?? ''}'.trim().toLowerCase() == area) {
+          final p = (ap['price'] as num?)?.toDouble();
+          if (p != null && p >= 0) return p;
+        }
+      }
+    }
+    return (item['basePrice'] as num? ?? 0).toDouble();
+  }
+
+  void _repriceCartForActiveArea() {
+    for (final entry in cart.entries.toList()) {
+      final line = entry.value;
+      if (line.variant.isNotEmpty) continue;
+      final modifiers = (line.item['modifiers'] as List? ?? const []).whereType<Map>();
+      final addOnSum = modifiers
+          .where((m) => line.addOns.contains('${m['name']}'))
+          .fold<double>(0, (s, m) => s + (m['price'] as num? ?? 0).toDouble());
+      cart[entry.key] = _PosLine(
+        item: line.item,
+        variant: line.variant,
+        addOns: line.addOns,
+        quantity: line.quantity,
+        unitPrice: _effectiveBasePrice(line.item) + addOnSum,
+      );
+    }
+  }
+
   void _quickAdd(Map<String, dynamic> item) {
     HapticFeedback.lightImpact();
     final key = '${item['_id']}::';
     final existing = cart[key];
-    final price = (item['basePrice'] as num? ?? 0).toDouble();
+    final price = _effectiveBasePrice(item);
     if (existing != null) {
       setState(() => cart[key] = existing.copyWith(existing.quantity + 1));
     } else {
@@ -1501,6 +1548,7 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
                     onTap: () => setState(() {
                       orderType = entry.$1;
                       if (orderType != 'Dine-In') tableId = null;
+                      _repriceCartForActiveArea();
                     }),
                     child: Container(
                       padding: const EdgeInsets.symmetric(vertical: 8),
@@ -1604,7 +1652,10 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
                     ),
                   ),
             ],
-            onChanged: (value) => setState(() => tableId = value),
+            onChanged: (value) => setState(() {
+              tableId = value;
+              _repriceCartForActiveArea();
+            }),
           ),
         ],
         const SizedBox(height: 12),
@@ -2023,6 +2074,8 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
     }
     final orderPayload = {
       'branchId': widget.branchId,
+      'clientOrderId':
+          'POS-${DateTime.now().microsecondsSinceEpoch}-${cart.length}',
       'tableId': orderType == 'Dine-In' ? tableId : null,
       'orderType': orderType,
       'aggregator': orderType == 'Delivery' ? aggregator : 'Direct',

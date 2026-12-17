@@ -135,10 +135,16 @@ const orderSchema = new mongoose.Schema({
     kitchenNotes: String,
     cancelReason: { type: String, trim: true, default: '' },
     cancelledBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    clientOrderId: { type: String, trim: true, sparse: true, unique: true },
     inventoryConsumed: { type: Boolean, default: false }
 }, {
     timestamps: true
 });
+
+orderSchema.index({ branchId: 1, createdAt: -1 });
+orderSchema.index({ branchId: 1, status: 1, paymentStatus: 1 });
+orderSchema.index({ tableId: 1, paymentStatus: 1 });
+orderSchema.index({ branchId: 1, customerPhone: 1 });
 
 module.exports = mongoose.model('Order', orderSchema);
 
