@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/network/restaurant_api.dart';
+import '../../../core/services/receipt_print_service.dart';
 import '../../../core/theme/hospitality_theme.dart';
 
 class AdminKitchenPanel extends StatefulWidget {
@@ -24,12 +26,15 @@ class _AdminKitchenPanelState extends State<AdminKitchenPanel> {
   Timer? clock, poller;
   final busy = <String>{};
   bool refreshing = false;
+  bool soundAlerts = true;
+  Set<String> _knownIds = {};
   static const active = {'Pending', 'Accepted', 'Preparing', 'Ready'};
 
   @override
   void initState() {
     super.initState();
     orders = _active(widget.initialOrders);
+    _knownIds = orders.map((o) => '${o['_id'] ?? ''}').toSet();
     clock = Timer.periodic(const Duration(seconds: 30), (_) {
       if (mounted) setState(() {});
     });
@@ -62,7 +67,30 @@ class _AdminKitchenPanelState extends State<AdminKitchenPanel> {
     refreshing = true;
     try {
       final data = await RestaurantApi.getOrders(branchId: widget.branchId);
-      if (mounted) setState(() => orders = _active(data));
+      final nextActive = _active(data);
+      final incomingNew = nextActive.where((o) {
+        final oid = '${o['_id'] ?? ''}';
+        return oid.isNotEmpty &&
+            !_knownIds.contains(oid) &&
+            o['status'] == 'Pending';
+      }).toList();
+      _knownIds = nextActive.map((o) => '${o['_id'] ?? ''}').toSet();
+      if (mounted) {
+        setState(() => orders = nextActive);
+        if (soundAlerts && incomingNew.isNotEmpty) {
+          SystemSound.play(SystemSoundType.alert);
+          HapticFeedback.heavyImpact();
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                '🔔 ${incomingNew.length} New KOT Order${incomingNew.length > 1 ? 's' : ''} received!',
+              ),
+              backgroundColor: const Color(0xFFD92D20),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        }
+      }
     } catch (_) {
     } finally {
       refreshing = false;
@@ -122,6 +150,21 @@ class _AdminKitchenPanelState extends State<AdminKitchenPanel> {
                 ),
               ),
             ),
+            FilterChip(
+              avatar: Icon(
+                soundAlerts
+                    ? Icons.notifications_active_rounded
+                    : Icons.notifications_off_outlined,
+                size: 16,
+                color: soundAlerts
+                    ? const Color(0xFF059669)
+                    : const Color(0xFF64748B),
+              ),
+              label: Text(soundAlerts ? 'Sound ON' : 'Muted'),
+              selected: soundAlerts,
+              onSelected: (v) => setState(() => soundAlerts = v),
+            ),
+            const SizedBox(width: 8),
             OutlinedButton.icon(
               onPressed: _refresh,
               style: OutlinedButton.styleFrom(
@@ -350,41 +393,50 @@ class _AdminKitchenPanelState extends State<AdminKitchenPanel> {
                     child: Text('Kitchen note: ${order['kitchenNotes']}'),
                   ),
                 const SizedBox(height: 8),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: _statusColor(status),
-                      padding: const EdgeInsets.symmetric(vertical: 13),
+                Row(
+                  children: [
+                    IconButton.outlined(
+                      tooltip: 'Reprint KOT Slip',
+                      onPressed: () => _reprintKot(order),
+                      icon: const Icon(Icons.print_rounded, size: 19),
                     ),
-                    onPressed: busy.contains(id)
-                        ? null
-                        : () => _advance(order, next),
-                    icon: busy.contains(id)
-                        ? const SizedBox(
-                            width: 17,
-                            height: 17,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: HospitalityColors.surface,
-                            ),
-                          )
-                        : Icon(
-                            next == 'Ready'
-                                ? Icons.soup_kitchen_rounded
-                                : next == 'Served'
-                                ? Icons.room_service_rounded
-                                : Icons.local_fire_department_rounded,
-                          ),
-                    label: Text(
-                      next == 'Preparing'
-                          ? '👨‍🍳 Start Cooking'
-                          : next == 'Ready'
-                          ? '🍲 Mark Ready (Notify Waiter)'
-                          : '🍽️ Mark Served',
-                      style: const TextStyle(fontWeight: FontWeight.w800),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: _statusColor(status),
+                          padding: const EdgeInsets.symmetric(vertical: 13),
+                        ),
+                        onPressed: busy.contains(id)
+                            ? null
+                            : () => _advance(order, next),
+                        icon: busy.contains(id)
+                            ? const SizedBox(
+                                width: 17,
+                                height: 17,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: HospitalityColors.surface,
+                                ),
+                              )
+                            : Icon(
+                                next == 'Ready'
+                                    ? Icons.soup_kitchen_rounded
+                                    : next == 'Served'
+                                    ? Icons.room_service_rounded
+                                    : Icons.local_fire_department_rounded,
+                              ),
+                        label: Text(
+                          next == 'Preparing'
+                              ? '👨‍🍳 Start Cooking'
+                              : next == 'Ready'
+                              ? '🍲 Mark Ready (Notify Waiter)'
+                              : '🍽️ Mark Served',
+                          style: const TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                      ),
                     ),
-                  ),
+                  ],
                 ),
               ],
             ),
@@ -392,6 +444,50 @@ class _AdminKitchenPanelState extends State<AdminKitchenPanel> {
         ],
       ),
     );
+  }
+
+  Future<void> _reprintKot(Map<String, dynamic> order) async {
+    final id = '${order['_id'] ?? ''}';
+    if (id.isEmpty) return;
+    try {
+      final data = await RestaurantApi.getKotReceipt(id, width: 80);
+      final rawText = '${data['rawText'] ?? ''}'.trim();
+      if (rawText.isEmpty) return;
+      if (kIsWeb) {
+        final escaped = rawText
+            .replaceAll('&', '&amp;')
+            .replaceAll('<', '&lt;')
+            .replaceAll('>', '&gt;');
+        final html =
+            '<div class="receipt"><pre style="margin:0;font-size:11px;line-height:1.35;white-space:pre-wrap;font-family:monospace;">$escaped</pre></div>';
+        await printReceiptHtml(html, title: 'KOT Slip');
+      } else if (mounted) {
+        await showDialog<void>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('KOT Slip Preview'),
+            content: SingleChildScrollView(
+              child: SelectableText(
+                rawText,
+                style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Close'),
+              ),
+            ],
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(RestaurantApi.messageFor(e))),
+        );
+      }
+    }
   }
 
   Future<void> _advance(Map<String, dynamic> order, String next) async {

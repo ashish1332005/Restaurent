@@ -11,11 +11,13 @@ class AdminWaiterPanel extends StatefulWidget {
     required this.initialTables,
     required this.branchId,
     required this.reloadAdmin,
+    this.onTakeOrderForTable,
   });
   final List<Map<String, dynamic>> initialOrders;
   final List<Map<String, dynamic>> initialTables;
   final String? branchId;
   final VoidCallback reloadAdmin;
+  final ValueChanged<String>? onTakeOrderForTable;
   @override
   State<AdminWaiterPanel> createState() => _AdminWaiterPanelState();
 }
@@ -93,6 +95,21 @@ class _AdminWaiterPanelState extends State<AdminWaiterPanel> {
                 ),
               ),
             ),
+            if (widget.onTakeOrderForTable != null) ...[
+              FilledButton.icon(
+                onPressed: _pickTableForOrder,
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFFD92D20),
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                icon: const Icon(Icons.add_shopping_cart_rounded, size: 17),
+                label: const Text('Take Order'),
+              ),
+              const SizedBox(width: 8),
+            ],
             OutlinedButton.icon(
               onPressed: _refresh,
               style: OutlinedButton.styleFrom(
@@ -509,6 +526,53 @@ class _AdminWaiterPanelState extends State<AdminWaiterPanel> {
     borderRadius: BorderRadius.circular(HospitalityRadius.medium),
     border: Border.all(color: const Color(0xFFE5E7EB)),
   );
+  Future<void> _pickTableForOrder() async {
+    final cb = widget.onTakeOrderForTable;
+    if (cb == null) return;
+    if (tables.isEmpty) {
+      cb('');
+      return;
+    }
+    final selectedId = await showDialog<String>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        title: const Text('Select Table to Take Order'),
+        content: SizedBox(
+          width: 420,
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: tables.map((t) {
+              final tid = '${t['_id'] ?? ''}';
+              final status = '${t['status'] ?? 'Available'}';
+              final occupied = status != 'Available';
+              return ActionChip(
+                avatar: Icon(
+                  Icons.table_restaurant_rounded,
+                  size: 16,
+                  color: occupied
+                      ? const Color(0xFFD92D20)
+                      : const Color(0xFF059669),
+                ),
+                label: Text('${t['name'] ?? 'Table'} · $status'),
+                onPressed: () => Navigator.pop(dialogCtx, tid),
+              );
+            }).toList(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogCtx),
+            child: const Text('Cancel'),
+          ),
+        ],
+      ),
+    );
+    if (selectedId != null && selectedId.isNotEmpty) {
+      cb(selectedId);
+    }
+  }
+
   void _message(String text) => ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(content: Text(text), behavior: SnackBarBehavior.floating),
   );

@@ -39,10 +39,14 @@ const restaurantSchema = new mongoose.Schema({
         longitude: { type: Number, default: null }
     },
     menuBranding: {
-        primaryColor: { type: String, default: '#FF4D0A' },
+        primaryColor: { type: String, default: '#EA580C' },
         secondaryColor: { type: String, default: '#16A34A' },
         accentColor: { type: String, default: '#F59E0B' },
-        menuHeaderText: { type: String, default: 'Fresh food, made for your table' }
+        menuHeaderText: { type: String, default: 'Fresh food, made for your table' },
+        headerStyle: { type: String, enum: ['dark', 'brand', 'light'], default: 'dark' },
+        menuLayout: { type: String, enum: ['list', 'grid', 'compact'], default: 'list' },
+        showLogo: { type: Boolean, default: true },
+        showImages: { type: Boolean, default: true }
     },
     settings: {
         currency: { type: String, default: 'USD' },

@@ -28,6 +28,10 @@ class _AdminSettingsPanelState extends State<AdminSettingsPanel> {
   PlatformFile? upiQrFile;
   Uint8List? upiQrBytes;
   String upiQrImageUrl = '';
+  String headerStyle = 'dark';
+  String menuLayout = 'list';
+  bool showLogo = true;
+  bool showImages = true;
   late final String role;
   final name = TextEditingController(),
       header = TextEditingController(),
@@ -152,9 +156,15 @@ class _AdminSettingsPanelState extends State<AdminSettingsPanel> {
             : const {};
     name.text = '${restaurant['name'] ?? ''}';
     header.text = '${branding['menuHeaderText'] ?? ''}';
-    primary.text = '${branding['primaryColor'] ?? '#FF4D0A'}';
+    primary.text = '${branding['primaryColor'] ?? '#EA580C'}';
     secondary.text = '${branding['secondaryColor'] ?? '#16A34A'}';
     accent.text = '${branding['accentColor'] ?? '#F59E0B'}';
+    final hs = '${branding['headerStyle'] ?? 'dark'}';
+    headerStyle = ['dark', 'brand', 'light'].contains(hs) ? hs : 'dark';
+    final ml = '${branding['menuLayout'] ?? 'list'}';
+    menuLayout = ['list', 'grid', 'compact'].contains(ml) ? ml : 'list';
+    showLogo = branding['showLogo'] != false;
+    showImages = branding['showImages'] != false;
     radius.text = '${restaurant['orderRadiusMeters'] ?? 100}';
     latitude.text = '${geo['latitude'] ?? ''}';
     longitude.text = '${geo['longitude'] ?? ''}';
@@ -602,34 +612,8 @@ class _AdminSettingsPanelState extends State<AdminSettingsPanel> {
         ],
       ],
     ),
-    const SizedBox(height: 10),
-    Row(
-      children: [
-        Expanded(
-          child: TextFormField(
-            controller: primary,
-            enabled: canEditRestaurant,
-            decoration: const InputDecoration(labelText: 'Primary color'),
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: TextFormField(
-            controller: secondary,
-            enabled: canEditRestaurant,
-            decoration: const InputDecoration(labelText: 'Secondary color'),
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: TextFormField(
-            controller: accent,
-            enabled: canEditRestaurant,
-            decoration: const InputDecoration(labelText: 'Accent color'),
-          ),
-        ),
-      ],
-    ),
+    const SizedBox(height: 14),
+    _qrMenuCustomizer(),
   ]);
   Widget _branchCard() => _card('Selected branch', [
     TextFormField(
@@ -737,6 +721,465 @@ class _AdminSettingsPanelState extends State<AdminSettingsPanel> {
       ),
     ),
   ]);
+  Color _hexColor(String raw, Color fallback) {
+    final cleaned = raw.trim().replaceFirst('#', '');
+    if (cleaned.length != 6) return fallback;
+    final val = int.tryParse('FF$cleaned', radix: 16);
+    return val == null ? fallback : Color(val);
+  }
+
+  Widget _qrMenuCustomizer() {
+    final pColor = _hexColor(primary.text, const Color(0xFFEA580C));
+    final sColor = _hexColor(secondary.text, const Color(0xFF16A34A));
+    final aColor = _hexColor(accent.text, const Color(0xFFF59E0B));
+
+    const presets = [
+      ('Royal Spice', '#EA580C', '#16A34A', '#F59E0B', 'dark'),
+      ('Petpooja Red', '#D92D20', '#16A34A', '#F59E0B', 'brand'),
+      ('Emerald Cafe', '#059669', '#0D9488', '#F59E0B', 'brand'),
+      ('Midnight Gold', '#B45309', '#16A34A', '#D97706', 'dark'),
+      ('Ocean Bistro', '#2563EB', '#16A34A', '#38BDF8', 'light'),
+      ('Rose Lounge', '#BE123C', '#16A34A', '#F43F5E', 'dark'),
+    ];
+
+    final headerBg = headerStyle == 'brand'
+        ? pColor
+        : headerStyle == 'light'
+        ? Colors.white
+        : const Color(0xFF18181B);
+    final headerFg = headerStyle == 'light'
+        ? const Color(0xFF0F172A)
+        : Colors.white;
+    final headerSub = headerStyle == 'light'
+        ? const Color(0xFF64748B)
+        : Colors.white.withValues(alpha: 0.78);
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.palette_outlined, size: 18, color: pColor),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'QR Menu Theme & UI Customizer',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+                ),
+              ),
+              Text(
+                'Live on Customer QR',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  color: sColor,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          const Text(
+            '1-Click Color Themes',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF475569),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: presets.map((preset) {
+              final swatch = _hexColor(preset.$2, pColor);
+              final selected =
+                  primary.text.trim().toUpperCase() == preset.$2.toUpperCase();
+              return InkWell(
+                onTap: !canEditRestaurant
+                    ? null
+                    : () => setState(() {
+                        primary.text = preset.$2;
+                        secondary.text = preset.$3;
+                        accent.text = preset.$4;
+                        headerStyle = preset.$5;
+                      }),
+                borderRadius: BorderRadius.circular(20),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: selected
+                        ? swatch.withValues(alpha: 0.14)
+                        : Colors.white,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: selected ? swatch : const Color(0xFFCBD5E1),
+                      width: selected ? 1.5 : 1,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 12,
+                        height: 12,
+                        decoration: BoxDecoration(
+                          color: swatch,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        preset.$1,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: selected
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: TextFormField(
+                  controller: primary,
+                  enabled: canEditRestaurant,
+                  onChanged: (_) => setState(() {}),
+                  decoration: InputDecoration(
+                    labelText: 'Primary',
+                    prefixIcon: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: CircleAvatar(radius: 6, backgroundColor: pColor),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: TextFormField(
+                  controller: secondary,
+                  enabled: canEditRestaurant,
+                  onChanged: (_) => setState(() {}),
+                  decoration: InputDecoration(
+                    labelText: 'Secondary',
+                    prefixIcon: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: CircleAvatar(radius: 6, backgroundColor: sColor),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: TextFormField(
+                  controller: accent,
+                  enabled: canEditRestaurant,
+                  onChanged: (_) => setState(() {}),
+                  decoration: InputDecoration(
+                    labelText: 'Accent',
+                    prefixIcon: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: CircleAvatar(radius: 6, backgroundColor: aColor),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 14,
+            runSpacing: 10,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Header Style',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF475569),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Wrap(
+                    spacing: 6,
+                    children: [
+                      for (final opt in [
+                        ('dark', 'Dark Luxury'),
+                        ('brand', 'Brand Color'),
+                        ('light', 'Clean Light'),
+                      ])
+                        ChoiceChip(
+                          label: Text(opt.$2, style: const TextStyle(fontSize: 12)),
+                          selected: headerStyle == opt.$1,
+                          onSelected: !canEditRestaurant
+                              ? null
+                              : (_) => setState(() => headerStyle = opt.$1),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Menu Layout',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF475569),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Wrap(
+                    spacing: 6,
+                    children: [
+                      for (final opt in [
+                        ('list', 'List Cards'),
+                        ('grid', '2-Col Grid'),
+                        ('compact', 'Compact'),
+                      ])
+                        ChoiceChip(
+                          label: Text(opt.$2, style: const TextStyle(fontSize: 12)),
+                          selected: menuLayout == opt.$1,
+                          onSelected: !canEditRestaurant
+                              ? null
+                              : (_) => setState(() => menuLayout = opt.$1),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              FilterChip(
+                label: const Text('Show Logo in Header', style: TextStyle(fontSize: 12)),
+                selected: showLogo,
+                onSelected: !canEditRestaurant
+                    ? null
+                    : (v) => setState(() => showLogo = v),
+              ),
+              FilterChip(
+                label: const Text('Show Dish Photos', style: TextStyle(fontSize: 12)),
+                selected: showImages,
+                onSelected: !canEditRestaurant
+                    ? null
+                    : (v) => setState(() => showImages = v),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Container(
+            decoration: BoxDecoration(
+              color: const Color(0xFFFDFBF7),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: const Color(0xFFCBD5E1)),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: headerBg,
+                    border: headerStyle == 'light'
+                        ? const Border(
+                            bottom: BorderSide(color: Color(0xFFE2E8F0)),
+                          )
+                        : null,
+                  ),
+                  child: Row(
+                    children: [
+                      if (showLogo) ...[
+                        Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.16),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: logoBytes != null
+                              ? Image.memory(logoBytes!, fit: BoxFit.cover)
+                              : logoUrl.isNotEmpty && logoUrl != 'no-logo.png'
+                              ? Image.network(
+                                  RestaurantApi.mediaUrl(logoUrl),
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, __, ___) =>
+                                      Icon(Icons.storefront, size: 18, color: headerFg),
+                                )
+                              : Icon(Icons.storefront, size: 18, color: headerFg),
+                        ),
+                        const SizedBox(width: 10),
+                      ],
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              name.text.trim().isEmpty
+                                  ? 'Your Restaurant'
+                                  : name.text.trim(),
+                              style: TextStyle(
+                                color: headerFg,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 14,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            Text(
+                              header.text.trim().isEmpty
+                                  ? 'Fresh food, made for your table'
+                                  : header.text.trim(),
+                              style: TextStyle(color: headerSub, fontSize: 11),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: aColor.withValues(alpha: 0.2),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text(
+                          'Table 1',
+                          style: TextStyle(
+                            color: headerStyle == 'light' ? pColor : aColor,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(10),
+                  child: Row(
+                    children: [
+                      for (final dish in [
+                        ('Paneer Tikka', '₹280'),
+                        if (menuLayout == 'grid') ('Dal Makhani', '₹240'),
+                      ])
+                        Expanded(
+                          child: Container(
+                            margin: const EdgeInsets.only(right: 6),
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: const Color(0xFFE5E7EB),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                if (showImages && menuLayout != 'compact') ...[
+                                  Container(
+                                    width: 32,
+                                    height: 32,
+                                    decoration: BoxDecoration(
+                                      color: pColor.withValues(alpha: 0.12),
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Icon(
+                                      Icons.restaurant_menu,
+                                      size: 16,
+                                      color: pColor,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                ],
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        dish.$1,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 12,
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      Text(
+                                        dish.$2,
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          color: Color(0xFF64748B),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: pColor,
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: const Text(
+                                    '+ ADD',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _card(String title, List<Widget> children) => Container(
     padding: const EdgeInsets.all(18),
     decoration: _box(),
@@ -851,6 +1294,10 @@ class _AdminSettingsPanelState extends State<AdminSettingsPanel> {
             'secondaryColor': secondary.text.trim(),
             'accentColor': accent.text.trim(),
             'menuHeaderText': header.text.trim(),
+            'headerStyle': headerStyle,
+            'menuLayout': menuLayout,
+            'showLogo': showLogo,
+            'showImages': showImages,
           },
         });
       }

@@ -136,6 +136,7 @@ class AdminOperationsPanel extends StatelessWidget {
               initialTables: tables,
               branchId: branchId,
               reloadAdmin: reload,
+              onTakeOrderForTable: onOpenTablePos,
             ),
             7 => AdminInventoryPanel(branchId: branchId),
             8 => AdminStaffPanel(branchId: branchId),

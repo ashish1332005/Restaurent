@@ -101,7 +101,19 @@ exports.updateRestaurantSettings = async (req, res, next) => {
             const color = /^#[0-9A-Fa-f]{6}$/;
             const branding = req.body.menuBranding || {};
             for (const key of ['primaryColor','secondaryColor','accentColor']) if (branding[key] !== undefined && !color.test(String(branding[key]))) return res.status(400).json({ success:false, message:`Invalid ${key}` });
-            updates.menuBranding = { ...restaurant.menuBranding?.toObject?.(), ...branding, menuHeaderText:String(branding.menuHeaderText ?? restaurant.menuBranding?.menuHeaderText ?? '').trim().slice(0,120) };
+            const allowedHeaderStyles = ['dark', 'brand', 'light'];
+            const allowedLayouts = ['list', 'grid', 'compact'];
+            const headerStyle = allowedHeaderStyles.includes(branding.headerStyle) ? branding.headerStyle : (restaurant.menuBranding?.headerStyle || 'dark');
+            const menuLayout = allowedLayouts.includes(branding.menuLayout) ? branding.menuLayout : (restaurant.menuBranding?.menuLayout || 'list');
+            updates.menuBranding = {
+                ...restaurant.menuBranding?.toObject?.(),
+                ...branding,
+                headerStyle,
+                menuLayout,
+                showLogo: branding.showLogo !== undefined ? Boolean(branding.showLogo) : (restaurant.menuBranding?.showLogo ?? true),
+                showImages: branding.showImages !== undefined ? Boolean(branding.showImages) : (restaurant.menuBranding?.showImages ?? true),
+                menuHeaderText: String(branding.menuHeaderText ?? restaurant.menuBranding?.menuHeaderText ?? '').trim().slice(0, 120)
+            };
         }
         const updated = await Restaurant.findByIdAndUpdate(restaurant._id, updates, { new:true, runValidators:true });
         res.json({ success:true, data:updated });
