@@ -96,21 +96,24 @@ class AdminOperationsPanel extends StatelessWidget {
       FutureBuilder<List<List<Map<String, dynamic>>>>(
         future: data,
         builder: (_, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting)
+          if (snapshot.connectionState == ConnectionState.waiting &&
+              !snapshot.hasData) {
             return const Center(
               child: Padding(
                 padding: EdgeInsets.all(50),
                 child: CircularProgressIndicator(),
               ),
             );
-          if (snapshot.hasError)
+          }
+          if (snapshot.hasError && !snapshot.hasData) {
             return Center(
               child: Text(RestaurantApi.messageFor(snapshot.error!)),
             );
+          }
           final orders = snapshot.data![0],
               menu = snapshot.data![1],
               tables = snapshot.data![2];
-          return switch (page) {
+          final content = switch (page) {
             1 => _orders(context, orders),
             2 => _menu(context, menu),
             3 => _tables(context, tables, orders),
@@ -141,6 +144,20 @@ class AdminOperationsPanel extends StatelessWidget {
             11 => AdminSettingsPanel(branchId: branchId),
             _ => const SizedBox.shrink(),
           };
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const LinearProgressIndicator(
+                  minHeight: 2.5,
+                  color: Color(0xFFD92D20),
+                  backgroundColor: Color(0xFFFEE2E2),
+                ),
+                content,
+              ],
+            );
+          }
+          return content;
         },
       );
 
@@ -293,12 +310,11 @@ class AdminOperationsPanel extends StatelessWidget {
                   else
                     LayoutBuilder(
                       builder: (context, constraints) {
-                        final columns = constraints.maxWidth >= 1080
-                            ? 3
-                            : constraints.maxWidth >= 680
-                            ? 2
-                            : 1;
-                        final gap = 12.0;
+                        if (constraints.maxWidth >= 960) {
+                          return _desktopOrdersTable(context, filtered);
+                        }
+                        final columns = constraints.maxWidth >= 680 ? 2 : 1;
+                        const gap = 12.0;
                         final width =
                             (constraints.maxWidth - gap * (columns - 1)) / columns;
                         return Wrap(
@@ -321,6 +337,170 @@ class AdminOperationsPanel extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+
+  Widget _desktopOrdersTable(
+    BuildContext context,
+    List<Map<String, dynamic>> orders,
+  ) {
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFE5E7EB)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: DataTable(
+          headingRowHeight: 44,
+          dataRowMinHeight: 52,
+          dataRowMaxHeight: 60,
+          columnSpacing: 18,
+          headingRowColor: WidgetStateProperty.all(const Color(0xFFF9FAFB)),
+          columns: const [
+            DataColumn(label: Text('ORDER #', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF6B7280)))),
+            DataColumn(label: Text('TABLE / TYPE', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF6B7280)))),
+            DataColumn(label: Text('CUSTOMER', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF6B7280)))),
+            DataColumn(label: Text('ITEMS', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF6B7280)))),
+            DataColumn(label: Text('STATUS', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF6B7280)))),
+            DataColumn(label: Text('PAYMENT', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF6B7280)))),
+            DataColumn(label: Text('AMOUNT', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF6B7280)))),
+            DataColumn(label: Text('ACTIONS', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF6B7280)))),
+          ],
+          rows: orders.map((order) {
+            final status = '${order['status'] ?? 'Pending'}';
+            final payment = '${order['paymentStatus'] ?? 'Unpaid'}';
+            final color = _orderStatusColor(status);
+            final tableData = order['tableId'];
+            final table = tableData is Map
+                ? '${tableData['name'] ?? 'Table'}'
+                : '${order['orderType'] ?? 'Takeaway'}';
+            final agg = '${order['aggregator'] ?? 'Direct'}';
+            final customer = '${order['customerName'] ?? ''}'.trim().isEmpty
+                ? 'Walk-in Guest'
+                : '${order['customerName']}';
+            final items = (order['items'] as List? ?? const []).whereType<Map>().toList();
+            final itemsText = items.take(2).map((raw) {
+              final m = raw['menuItem'];
+              final n = m is Map ? '${m['name'] ?? 'Item'}' : '${raw['itemName'] ?? 'Item'}';
+              return '${raw['quantity'] ?? 1}× $n';
+            }).join(', ');
+            final oid = '${order['_id'] ?? ''}';
+            return DataRow(
+              cells: [
+                DataCell(
+                  Text(
+                    '#${_id(oid)}',
+                    style: const TextStyle(fontWeight: FontWeight.w800, fontFamily: 'monospace'),
+                  ),
+                ),
+                DataCell(
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(table, style: const TextStyle(fontWeight: FontWeight.w700)),
+                      if (agg != 'Direct') ...[
+                        const SizedBox(width: 6),
+                        _orderChip(
+                          agg,
+                          agg == 'Zomato' ? const Color(0xFFE23744) : const Color(0xFFFC8019),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                DataCell(
+                  Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(customer, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                      if ('${order['customerPhone'] ?? ''}'.isNotEmpty)
+                        Text('${order['customerPhone']}', style: const TextStyle(fontSize: 11, color: Color(0xFF6B7280))),
+                    ],
+                  ),
+                ),
+                DataCell(
+                  SizedBox(
+                    width: 210,
+                    child: Text(
+                      items.length > 2 ? '$itemsText +${items.length - 2} more' : itemsText,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 12.5, color: Color(0xFF374151)),
+                    ),
+                  ),
+                ),
+                DataCell(_orderChip(status, color)),
+                DataCell(
+                  _orderChip(
+                    payment,
+                    payment == 'Paid'
+                        ? const Color(0xFF15803D)
+                        : payment == 'Refunded'
+                        ? const Color(0xFF6B7280)
+                        : const Color(0xFFD97706),
+                  ),
+                ),
+                DataCell(
+                  Text(
+                    '₹${(order['total'] as num? ?? 0).toStringAsFixed(0)}',
+                    style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13.5),
+                  ),
+                ),
+                DataCell(
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        tooltip: 'Print KOT',
+                        visualDensity: VisualDensity.compact,
+                        icon: const Icon(Icons.kitchen_rounded, size: 17),
+                        onPressed: () => _printOrderSlip(context, oid, isKot: true),
+                      ),
+                      IconButton(
+                        tooltip: 'Print Bill',
+                        visualDensity: VisualDensity.compact,
+                        icon: const Icon(Icons.print_rounded, size: 17),
+                        onPressed: () => _printOrderSlip(context, oid, isKot: false),
+                      ),
+                      IconButton(
+                        tooltip: 'WhatsApp Bill',
+                        visualDensity: VisualDensity.compact,
+                        icon: const Icon(Icons.chat_rounded, size: 17, color: Color(0xFF15803D)),
+                        onPressed: () => _sendOrderWhatsApp(context, oid),
+                      ),
+                      if (payment == 'Paid')
+                        IconButton(
+                          tooltip: 'Refund Order',
+                          visualDensity: VisualDensity.compact,
+                          icon: const Icon(Icons.replay_rounded, size: 17, color: Color(0xFFD92D20)),
+                          onPressed: () => _refundOrderDialog(context, order),
+                        ),
+                      PopupMenuButton<String>(
+                        tooltip: 'Change Status',
+                        icon: const Icon(Icons.more_vert_rounded, size: 18),
+                        onSelected: (v) => _orderStatus(context, order, v),
+                        itemBuilder: (_) => const [
+                          'Accepted',
+                          'Preparing',
+                          'Ready',
+                          'Served',
+                          'Bill Requested',
+                          'Cancelled',
+                        ].map((s) => PopupMenuItem(value: s, child: Text(s))).toList(),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            );
+          }).toList(),
+        ),
+      ),
     );
   }
 

@@ -834,6 +834,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     ],
                   ),
                 ),
+                const SizedBox(height: 18),
+                _commandCenterRow(orders, tables),
                 const SizedBox(height: 20),
                 const RoyalSectionHeading(
                   title: 'Live overview',
@@ -1661,6 +1663,259 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       ),
     ),
   );
+  Widget _commandCenterRow(
+    List<Map<String, dynamic>> orders,
+    List<Map<String, dynamic>> tables,
+  ) {
+    final now = DateTime.now();
+    final dayTotals = <String, double>{};
+    final dayLabels = <String>[];
+    for (int i = 6; i >= 0; i--) {
+      final d = now.subtract(Duration(days: i));
+      final key =
+          '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+      dayTotals[key] = 0;
+      dayLabels.add(key);
+    }
+    final tableTotals = <String, double>{};
+    for (final o in orders) {
+      if (o['paymentStatus'] == 'Paid') {
+        final created = DateTime.tryParse('${o['createdAt'] ?? ''}')?.toLocal();
+        if (created != null) {
+          final k =
+              '${created.year}-${created.month.toString().padLeft(2, '0')}-${created.day.toString().padLeft(2, '0')}';
+          if (dayTotals.containsKey(k)) {
+            dayTotals[k] =
+                (dayTotals[k] ?? 0) + ((o['total'] as num?)?.toDouble() ?? 0);
+          }
+        }
+      } else if (o['status'] != 'Cancelled') {
+        final tid = o['tableId'] is Map
+            ? '${o['tableId']['_id'] ?? ''}'
+            : '${o['tableId'] ?? ''}';
+        if (tid.isNotEmpty) {
+          tableTotals[tid] =
+              (tableTotals[tid] ?? 0) + ((o['total'] as num?)?.toDouble() ?? 0);
+        }
+      }
+    }
+    final maxVal = dayTotals.values.fold<double>(
+      1,
+      (m, v) => v > m ? v : m,
+    );
+    final runningTables = tables
+        .where(
+          (t) =>
+              t['status'] == 'Occupied' ||
+              (tableTotals['${t['_id']}'] ?? 0) > 0,
+        )
+        .toList();
+
+    final chartCard = Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFE5E7EB)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.bar_chart_rounded,
+                color: Color(0xFFD92D20),
+                size: 19,
+              ),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  '7-Day Live Revenue',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                ),
+              ),
+              TextButton(
+                onPressed: () => setState(() => selected = 10),
+                child: const Text('Full Reports →'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 145,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: dayLabels.map((k) {
+                final val = dayTotals[k] ?? 0;
+                final h = (val / maxVal) * 100;
+                final shortDate = k.substring(5);
+                return Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        Text(
+                          val >= 1000
+                              ? '${(val / 1000).toStringAsFixed(1)}k'
+                              : val.toStringAsFixed(0),
+                          style: const TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF4B5563),
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Container(
+                          height: h.clamp(6, 100),
+                          decoration: BoxDecoration(
+                            color: k == dayLabels.last
+                                ? const Color(0xFFD92D20)
+                                : const Color(0xFF2563EB),
+                            borderRadius: const BorderRadius.vertical(
+                              top: Radius.circular(5),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          shortDate,
+                          style: const TextStyle(
+                            fontSize: 10.5,
+                            color: Color(0xFF6B7280),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    final runningCard = Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFE5E7EB)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.table_restaurant_rounded,
+                color: Color(0xFFD97706),
+                size: 19,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Running Tables (${runningTables.length})',
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: () => setState(() => selected = 3),
+                child: const Text('Floor Plan →'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (runningTables.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 34),
+              child: Center(
+                child: Text(
+                  'All tables are currently free.',
+                  style: TextStyle(color: Color(0xFF6B7280), fontSize: 13),
+                ),
+              ),
+            )
+          else
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: runningTables.take(8).map((t) {
+                final tid = '${t['_id']}';
+                final tot = tableTotals[tid] ?? 0;
+                return InkWell(
+                  onTap: () => setState(() {
+                    _posSelectedTableId = tid;
+                    selected = 5;
+                  }),
+                  borderRadius: BorderRadius.circular(8),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFEF08A),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: const Color(0xFFEAB308)),
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          '${t['name']}',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w900,
+                            fontSize: 13,
+                            color: Color(0xFF713F12),
+                          ),
+                        ),
+                        Text(
+                          '₹${tot.toStringAsFixed(0)}',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 11.5,
+                            color: Color(0xFF854D0E),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+        ],
+      ),
+    );
+
+    return LayoutBuilder(
+      builder: (_, box) {
+        if (box.maxWidth >= 820) {
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(flex: 3, child: chartCard),
+              const SizedBox(width: 14),
+              Expanded(flex: 2, child: runningCard),
+            ],
+          );
+        }
+        return Column(
+          children: [
+            chartCard,
+            const SizedBox(height: 14),
+            runningCard,
+          ],
+        );
+      },
+    );
+  }
+
   Widget _dashboardActionChip({
     required IconData icon,
     required Color color,

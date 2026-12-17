@@ -1658,52 +1658,134 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
             }),
           ),
         ],
-        const SizedBox(height: 12),
-        TextField(
-          controller: customerName,
-          decoration: const InputDecoration(
-            labelText: 'Customer name',
-            border: OutlineInputBorder(),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: customerName,
+                decoration: const InputDecoration(
+                  labelText: 'Guest Name',
+                  isDense: true,
+                  contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: TextField(
+                controller: customerPhone,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(
+                  labelText: 'Phone',
+                  isDense: true,
+                  contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        // Petpooja High-Density Cart Header
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          decoration: BoxDecoration(
+            color: const Color(0xFFF3F4F6),
+            borderRadius: BorderRadius.circular(7),
+          ),
+          child: const Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'ITEM',
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF4B5563),
+                    letterSpacing: 0.5,
+                  ),
+                ),
+              ),
+              SizedBox(
+                width: 82,
+                child: Text(
+                  'QTY',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF4B5563),
+                    letterSpacing: 0.5,
+                  ),
+                ),
+              ),
+              SizedBox(
+                width: 62,
+                child: Text(
+                  'PRICE',
+                  textAlign: TextAlign.right,
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF4B5563),
+                    letterSpacing: 0.5,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: customerPhone,
-          keyboardType: TextInputType.phone,
-          decoration: const InputDecoration(
-            labelText: 'Mobile (optional)',
-            border: OutlineInputBorder(),
-          ),
-        ),
-        const SizedBox(height: 14),
         if (cart.isEmpty)
           const Padding(
-            padding: EdgeInsets.symmetric(vertical: 24),
+            padding: EdgeInsets.symmetric(vertical: 22),
             child: Text(
-              'Add menu items to begin.',
+              'Tap dishes on the left to build bill.',
               textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 12.5, color: Color(0xFF9CA3AF)),
             ),
           )
         else
           ...cart.entries.map((entry) => _cartLine(entry.key, entry.value)),
-        const Divider(height: 28),
-        TextField(
-          controller: discount,
-          keyboardType: TextInputType.number,
-          onChanged: (_) => setState(() {}),
-          decoration: const InputDecoration(
-            labelText: 'Manual discount (Rs)',
-            border: OutlineInputBorder(),
-          ),
+        const Divider(height: 18),
+        Row(
+          children: [
+            SizedBox(
+              width: 130,
+              child: TextField(
+                controller: discount,
+                keyboardType: TextInputType.number,
+                onChanged: (_) => setState(() {}),
+                decoration: const InputDecoration(
+                  labelText: 'Discount (₹)',
+                  isDense: true,
+                  contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    'Sub ₹${subtotal.toStringAsFixed(0)} · GST ₹${tax.toStringAsFixed(0)}',
+                    style: const TextStyle(fontSize: 11.5, color: Color(0xFF6B7280)),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Total ₹${total.toStringAsFixed(2)}',
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w900,
+                      color: Color(0xFF111827),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
-        const SizedBox(height: 14),
-        _amount('Subtotal', subtotal),
-        _amount('Menu discount', -itemDiscount),
-        _amount('GST', tax),
-        _amount('Manual discount', -manualDiscount),
-        const Divider(),
-        _amount('Total', total, bold: true),
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
         if ((LocalStorage.getRole() ?? '') == 'Waiter')
           SizedBox(
             width: double.infinity,
@@ -1883,28 +1965,94 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
     ),
   );
   }
-  Widget _cartLine(String key, _PosLine line) => ListTile(
-    contentPadding: EdgeInsets.zero,
-    title: Text(line.item['name'].toString()),
-    subtitle: Text(
-      [if (line.variant.isNotEmpty) line.variant, ...line.addOns].join(', '),
-    ),
-    trailing: Wrap(
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        IconButton(
-          onPressed: () => _quantity(key, -1),
-          icon: const Icon(Icons.remove_circle_outline),
-        ),
-        Text('${line.quantity}'),
-        IconButton(
-          onPressed: () => _quantity(key, 1),
-          icon: const Icon(Icons.add_circle_outline),
-        ),
-        Text('Rs ${(line.unitPrice * line.quantity).toStringAsFixed(0)}'),
-      ],
-    ),
-  );
+  Widget _cartLine(String key, _PosLine line) {
+    final extras = [if (line.variant.isNotEmpty) line.variant, ...line.addOns].join(', ');
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: Color(0xFFF3F4F6))),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  line.item['name'].toString(),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF111827),
+                  ),
+                ),
+                if (extras.isNotEmpty)
+                  Text(
+                    extras,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 10.5,
+                      color: Color(0xFF6B7280),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          Container(
+            decoration: BoxDecoration(
+              color: const Color(0xFFF9FAFB),
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(color: const Color(0xFFE5E7EB)),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                InkWell(
+                  onTap: () => _quantity(key, -1),
+                  child: const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+                    child: Icon(Icons.remove, size: 13),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 5),
+                  child: Text(
+                    '${line.quantity}',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                InkWell(
+                  onTap: () => _quantity(key, 1),
+                  child: const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+                    child: Icon(Icons.add, size: 13),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          SizedBox(
+            width: 62,
+            child: Text(
+              '₹${(line.unitPrice * line.quantity).toStringAsFixed(0)}',
+              textAlign: TextAlign.right,
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w800,
+                color: Color(0xFF111827),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
   Widget _amount(String label, double value, {bool bold = false}) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 4),
     child: Row(
