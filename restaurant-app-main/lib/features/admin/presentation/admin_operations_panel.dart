@@ -4224,6 +4224,9 @@ class AdminOperationsPanel extends StatelessWidget {
     final cleaning = tables
         .where((table) => table['status'] == 'Cleaning')
         .length;
+    final reserved = tables
+        .where((table) => table['status'] == 'Reserved')
+        .length;
     final isWide = MediaQuery.sizeOf(context).width >= 900;
 
     // Group tables by section/area (Petpooja-style: AC, Terrace, Main Hall, etc.)
@@ -4396,6 +4399,11 @@ class AdminOperationsPanel extends StatelessWidget {
                           'Bill / Ready (${billRequestedTables.length})',
                           const Color(0xFF86EFAC),
                           const Color(0xFF166534),
+                        ),
+                        _tableLegendDot(
+                          'Reserved ($reserved)',
+                          const Color(0xFFE9D5FF),
+                          const Color(0xFF6B21A8),
                         ),
                         _tableLegendDot(
                           'Cleaning ($cleaning)',
@@ -4645,6 +4653,8 @@ class AdminOperationsPanel extends StatelessWidget {
                             _mergeTablesDialog(context, table, allTables);
                           } else if (v == 'edit') {
                             _editTable(context, table: table);
+                          } else if (v == 'delete') {
+                            _deleteTableConfirm(context, table);
                           } else if (v == 'available') {
                             _tableStatus(context, table, 'Available');
                           } else if (v == 'cleaning') {
@@ -4682,6 +4692,14 @@ class AdminOperationsPanel extends StatelessWidget {
                             value: 'edit',
                             child: Text('Edit Table'),
                           ),
+                          if (!isRunning)
+                            const PopupMenuItem(
+                              value: 'delete',
+                              child: Text(
+                                'Delete Table',
+                                style: TextStyle(color: Color(0xFFD92D20)),
+                              ),
+                            ),
                         ],
                       ),
                     ),
@@ -5859,6 +5877,42 @@ class AdminOperationsPanel extends StatelessWidget {
           _message(context, 'WhatsApp bill copied to clipboard.');
         }
       }
+    } catch (e) {
+      if (context.mounted) _message(context, RestaurantApi.messageFor(e));
+    }
+  }
+
+  Future<void> _deleteTableConfirm(
+    BuildContext context,
+    Map<String, dynamic> table,
+  ) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Delete ${table['name']}?'),
+        content: const Text(
+          'This will permanently remove the table and invalidate its QR code.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFD92D20),
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await RestaurantApi.deleteTable('${table['_id']}');
+      reload();
+      if (context.mounted) _message(context, '${table['name']} deleted.');
     } catch (e) {
       if (context.mounted) _message(context, RestaurantApi.messageFor(e));
     }

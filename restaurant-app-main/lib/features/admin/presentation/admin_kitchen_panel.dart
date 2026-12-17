@@ -69,11 +69,43 @@ class _AdminKitchenPanelState extends State<AdminKitchenPanel> {
     }
   }
 
+  String selectedStation = 'All';
+
+  bool _matchesStation(Map<String, dynamic> order) {
+    if (selectedStation == 'All') return true;
+    final items = (order['items'] as List? ?? const []).whereType<Map>();
+    final s = selectedStation.toLowerCase();
+    for (final raw in items) {
+      final m = raw['menuItem'];
+      final name = (m is Map ? '${m['name'] ?? ''}' : '${raw['itemName'] ?? ''}')
+          .toLowerCase();
+      if (s == 'tandoor' &&
+          RegExp(r'naan|roti|kulcha|paratha|tikka|tandoor|kabab|kebab').hasMatch(name)) {
+        return true;
+      }
+      if (s == 'chinese' &&
+          RegExp(r'noodle|manchurian|chowmein|fried rice|chilli|momos|spring roll|hakka|schezwan').hasMatch(name)) {
+        return true;
+      }
+      if (s == 'pizza' &&
+          RegExp(r'pizza|pasta|burger|sandwich|fries|garlic bread').hasMatch(name)) {
+        return true;
+      }
+      if (s == 'beverages' &&
+          RegExp(r'tea|chai|coffee|shake|lassi|juice|mojito|soda|coke|pepsi|sprite|water|mocktail|cold').hasMatch(name)) {
+        return true;
+      }
+      if (s == 'main kitchen') return true;
+    }
+    return false;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final pending = orders.where((o) => o['status'] == 'Pending').length;
-    final cooking = orders.where((o) => o['status'] == 'Preparing').length;
-    final ready = orders.where((o) => o['status'] == 'Ready').length;
+    final visibleOrders = orders.where(_matchesStation).toList();
+    final pending = visibleOrders.where((o) => o['status'] == 'Pending').length;
+    final cooking = visibleOrders.where((o) => o['status'] == 'Preparing').length;
+    final ready = visibleOrders.where((o) => o['status'] == 'Ready').length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -115,8 +147,34 @@ class _AdminKitchenPanelState extends State<AdminKitchenPanel> {
             _metric('Ready', ready, const Color(0xFF2563EB)),
           ],
         ),
-        const SizedBox(height: 16),
-        if (orders.isEmpty)
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: const [
+            'All',
+            'Main Kitchen',
+            'Tandoor',
+            'Chinese',
+            'Pizza',
+            'Beverages',
+          ].map((station) {
+            final sel = selectedStation == station;
+            return ChoiceChip(
+              label: Text(station),
+              selected: sel,
+              selectedColor: const Color(0xFFD92D20),
+              labelStyle: TextStyle(
+                color: sel ? Colors.white : const Color(0xFF1F2937),
+                fontWeight: FontWeight.w700,
+                fontSize: 12,
+              ),
+              onSelected: (_) => setState(() => selectedStation = station),
+            );
+          }).toList(),
+        ),
+        const SizedBox(height: 14),
+        if (visibleOrders.isEmpty)
           _empty()
         else
           LayoutBuilder(
@@ -130,7 +188,7 @@ class _AdminKitchenPanelState extends State<AdminKitchenPanel> {
               return Wrap(
                 spacing: 14,
                 runSpacing: 14,
-                children: orders
+                children: visibleOrders
                     .map((o) => SizedBox(width: width, child: _ticket(o)))
                     .toList(),
               );
