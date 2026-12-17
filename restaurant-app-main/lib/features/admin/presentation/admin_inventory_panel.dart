@@ -15,9 +15,10 @@ class _AdminInventoryPanelState extends State<AdminInventoryPanel> {
   List<Map<String, dynamic>> items = [],
       movements = [],
       menu = [],
-      purchaseOrders = [];
+      purchaseOrders = [],
+      suppliers = [];
   Map<String, dynamic> forecast = {};
-  int activeTab = 0; // 0=Stock, 1=Purchase Orders, 2=Recipe BOM, 3=AI Forecast
+  int activeTab = 0; // 0=Stock, 1=PO, 2=Recipe BOM, 3=AI Forecast, 4=Suppliers
   bool loading = true;
   String query = '';
   @override
@@ -51,6 +52,9 @@ class _AdminInventoryPanelState extends State<AdminInventoryPanel> {
         RestaurantApi.getInventoryForecast(widget.branchId!).catchError(
           (_) => <String, dynamic>{},
         ),
+        RestaurantApi.getSuppliers(branchId: widget.branchId).catchError(
+          (_) => <Map<String, dynamic>>[],
+        ),
       ]);
       if (mounted)
         setState(() {
@@ -59,6 +63,7 @@ class _AdminInventoryPanelState extends State<AdminInventoryPanel> {
           purchaseOrders = values[2] as List<Map<String, dynamic>>;
           menu = values[3] as List<Map<String, dynamic>>;
           forecast = values[4] as Map<String, dynamic>;
+          suppliers = values[5] as List<Map<String, dynamic>>;
           loading = false;
         });
     } catch (e) {
@@ -136,7 +141,14 @@ class _AdminInventoryPanelState extends State<AdminInventoryPanel> {
         const SizedBox(height: 16),
         LayoutBuilder(
           builder: (_, c) {
-            final cols = c.maxWidth >= 650 ? 3 : 1;
+            final totalValue = items.fold<double>(
+              0,
+              (s, i) =>
+                  s +
+                  ((i['quantity'] as num?)?.toDouble() ?? 0) *
+                      ((i['costPerUnit'] as num?)?.toDouble() ?? 0),
+            );
+            final cols = c.maxWidth >= 820 ? 4 : (c.maxWidth >= 520 ? 2 : 1);
             const gap = 12.0;
             final w = (c.maxWidth - gap * (cols - 1)) / cols;
             return Wrap(
@@ -150,6 +162,14 @@ class _AdminInventoryPanelState extends State<AdminInventoryPanel> {
                   icon: Icons.inventory_2_outlined,
                   accent: const Color(0xFF059669),
                   tint: const Color(0xFFECFDF5),
+                ),
+                _invStatCard(
+                  width: w,
+                  label: 'Stock Value',
+                  value: '₹${totalValue.toStringAsFixed(0)}',
+                  icon: Icons.currency_rupee_rounded,
+                  accent: const Color(0xFF2563EB),
+                  tint: const Color(0xFFEFF6FF),
                 ),
                 _invStatCard(
                   width: w,
@@ -180,6 +200,7 @@ class _AdminInventoryPanelState extends State<AdminInventoryPanel> {
             _invTab(3, Icons.auto_awesome_rounded, 'AI Stock Forecast'),
             _invTab(1, Icons.local_shipping_outlined, 'Purchase Orders (${purchaseOrders.length})'),
             _invTab(2, Icons.menu_book_outlined, 'Recipe Management / BOM (${menu.length})'),
+            _invTab(4, Icons.storefront_outlined, 'Suppliers (${suppliers.length})'),
           ],
         ),
         const SizedBox(height: 14),
@@ -196,6 +217,8 @@ class _AdminInventoryPanelState extends State<AdminInventoryPanel> {
           _recipeBomView()
         else if (activeTab == 3)
           _aiForecastView()
+        else if (activeTab == 4)
+          _suppliersView()
         else ...[
           TextField(
             onChanged: (v) => setState(() => query = v),
@@ -646,12 +669,15 @@ class _AdminInventoryPanelState extends State<AdminInventoryPanel> {
       return {
         'inventoryId': inv is Map ? '${inv['_id']}' : '$inv',
         'name': inv is Map ? '${inv['ingredientName'] ?? ''}' : '',
-        'unit': inv is Map ? '${inv['unit'] ?? ''}' : '',
+        'unit': '${r['unit'] ?? ''}'.isNotEmpty
+            ? '${r['unit']}'
+            : (inv is Map ? '${inv['unit'] ?? ''}' : ''),
         'quantityPerServing': (r['quantityPerServing'] as num? ?? 0).toDouble(),
       };
     }).toList();
     String? selectedInvId = items.isNotEmpty ? '${items.first['_id']}' : null;
-    final qtyCtrl = TextEditingController(text: '0.1');
+    String selectedUnit = 'g';
+    final qtyCtrl = TextEditingController(text: '150');
 
     final save = await showDialog<bool>(
       context: context,
@@ -715,6 +741,29 @@ class _AdminInventoryPanelState extends State<AdminInventoryPanel> {
                           ),
                         ),
                         const SizedBox(width: 6),
+                        SizedBox(
+                          width: 82,
+                          child: DropdownButtonFormField<String>(
+                            isExpanded: true,
+                            initialValue: selectedUnit,
+                            decoration: const InputDecoration(
+                              labelText: 'Unit',
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                            items: const ['g', 'kg', 'ml', 'L', 'pcs', 'dozen']
+                                .map(
+                                  (u) => DropdownMenuItem(
+                                    value: u,
+                                    child: Text(u),
+                                  ),
+                                )
+                                .toList(),
+                            onChanged: (v) =>
+                                setDlg(() => selectedUnit = v ?? 'g'),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
                         FilledButton(
                           style: FilledButton.styleFrom(
                             backgroundColor: const Color(0xFF1F2937),
@@ -733,7 +782,7 @@ class _AdminInventoryPanelState extends State<AdminInventoryPanel> {
                               existing.add({
                                 'inventoryId': selectedInvId!,
                                 'name': '${inv['ingredientName'] ?? ''}',
-                                'unit': '${inv['unit'] ?? ''}',
+                                'unit': selectedUnit,
                                 'quantityPerServing': q,
                               });
                             });
@@ -792,6 +841,7 @@ class _AdminInventoryPanelState extends State<AdminInventoryPanel> {
               (e) => {
                 'inventoryId': e['inventoryId'],
                 'quantityPerServing': e['quantityPerServing'],
+                'unit': e['unit'] ?? '',
               },
             )
             .toList(),
@@ -1704,6 +1754,195 @@ class _AdminInventoryPanelState extends State<AdminInventoryPanel> {
       ),
     );
     textCtrl.dispose();
+  }
+
+  Widget _suppliersView() {
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: _box(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Saved Suppliers & Vendors',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                ),
+              ),
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFFD92D20),
+                ),
+                onPressed: _addSupplierDialog,
+                icon: const Icon(Icons.add_business_rounded, size: 17),
+                label: const Text('Add Supplier'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (suppliers.isEmpty)
+            const Text(
+              'No suppliers saved yet. Add your dairy, vegetable, and grocery vendors for faster Purchase Orders.',
+              style: TextStyle(color: Color(0xFF6B7280)),
+            )
+          else
+            ...suppliers.map(
+              (s) => Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF9FAFB),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: const Color(0xFFE5E7EB)),
+                ),
+                child: Row(
+                  children: [
+                    const CircleAvatar(
+                      backgroundColor: Color(0xFFFEF2F2),
+                      child: Icon(
+                        Icons.storefront_rounded,
+                        color: Color(0xFFD92D20),
+                        size: 19,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${s['name'] ?? ''}',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 14,
+                            ),
+                          ),
+                          Text(
+                            '${s['category'] ?? 'Groceries'} · ${s['phone'] ?? 'No phone'}${'${s['gstNumber'] ?? ''}'.isNotEmpty ? ' · GST: ${s['gstNumber']}' : ''}',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: Color(0xFF6B7280),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Remove Supplier',
+                      icon: const Icon(
+                        Icons.delete_outline_rounded,
+                        color: Color(0xFFD92D20),
+                        size: 19,
+                      ),
+                      onPressed: () async {
+                        try {
+                          await RestaurantApi.deleteSupplier('${s['_id']}');
+                          await _load();
+                          if (mounted) _message('Supplier removed.');
+                        } catch (e) {
+                          if (mounted) _message(RestaurantApi.messageFor(e));
+                        }
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _addSupplierDialog() async {
+    if (widget.branchId == null) return;
+    final nameCtrl = TextEditingController();
+    final phoneCtrl = TextEditingController();
+    final gstCtrl = TextEditingController();
+    String category = 'General Groceries';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (_, setDlg) => AlertDialog(
+          title: const Text('Add Supplier / Vendor'),
+          content: SizedBox(
+            width: 400,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: nameCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Vendor / Shop Name *',
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: phoneCtrl,
+                  keyboardType: TextInputType.phone,
+                  decoration: const InputDecoration(labelText: 'Phone Number'),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: gstCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'GSTIN (optional)',
+                  ),
+                ),
+                const SizedBox(height: 10),
+                DropdownButtonFormField<String>(
+                  initialValue: category,
+                  decoration: const InputDecoration(labelText: 'Category'),
+                  items: const [
+                    'General Groceries',
+                    'Dairy & Paneer',
+                    'Vegetables & Fruits',
+                    'Meat & Poultry',
+                    'Beverages',
+                    'Packaging & Disposables',
+                  ].map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
+                  onChanged: (v) => setDlg(() => category = v ?? category),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFFD92D20),
+              ),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Save Supplier'),
+            ),
+          ],
+        ),
+      ),
+    );
+    final name = nameCtrl.text.trim();
+    final phone = phoneCtrl.text.trim();
+    final gst = gstCtrl.text.trim();
+    nameCtrl.dispose();
+    phoneCtrl.dispose();
+    gstCtrl.dispose();
+    if (ok != true || name.length < 2) return;
+    try {
+      await RestaurantApi.createSupplier({
+        'branchId': widget.branchId,
+        'name': name,
+        'phone': phone,
+        'gstNumber': gst,
+        'category': category,
+      });
+      await _load();
+      if (mounted) _message('Supplier "$name" saved.');
+    } catch (e) {
+      if (mounted) _message(RestaurantApi.messageFor(e));
+    }
   }
 
   BoxDecoration _box() => BoxDecoration(

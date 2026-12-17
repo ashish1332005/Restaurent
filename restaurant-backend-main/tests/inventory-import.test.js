@@ -1,6 +1,17 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { parseInventoryLines } = require('../src/modules/inventory/inventory.controller');
+const { convertUnit } = require('../src/utils/unit-conversion');
+
+test('convertUnit converts kg<->g, L<->ml, dozen<->pcs accurately for kitchen recipes', () => {
+    assert.equal(convertUnit(150, 'g', 'kg'), 0.15);
+    assert.equal(convertUnit(250, 'ml', 'L'), 0.25);
+    assert.equal(convertUnit(2, 'kg', 'g'), 2000);
+    assert.equal(convertUnit(1.5, 'L', 'ml'), 1500);
+    assert.equal(convertUnit(2, 'dozen', 'pcs'), 24);
+    assert.equal(convertUnit(6, 'pcs', 'dozen'), 0.5);
+    assert.equal(convertUnit(5, 'kg', 'kg'), 5);
+});
 
 test('parseInventoryLines extracts Indian mandi/WhatsApp bill lines and ignores totals/GST headers', () => {
     const sampleBill = `

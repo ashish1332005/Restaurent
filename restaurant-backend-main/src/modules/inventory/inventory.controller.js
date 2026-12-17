@@ -1,6 +1,7 @@
 const Inventory = require('../../models/Inventory.model');
 const InventoryMovement = require('../../models/InventoryMovement.model');
 const PurchaseOrder = require('../../models/PurchaseOrder.model');
+const Supplier = require('../../models/Supplier.model');
 const { assertBranchAccess, isSuperAdmin } = require('../../utils/access-scope');
 
 const getRequestedBranchId = (req) => req.body?.branchId || req.query?.branchId || req.user.branchId;
@@ -52,6 +53,15 @@ exports.updateStock = async (req, res, next) => {
         const set = {};
         if (unit !== undefined) set.unit = unit;
         if (threshold !== undefined) set.threshold = threshold;
+        if (req.body.costPerUnit !== undefined && Number.isFinite(Number(req.body.costPerUnit)) && Number(req.body.costPerUnit) >= 0) {
+            set.costPerUnit = Math.round(Number(req.body.costPerUnit) * 100) / 100;
+        }
+        if (req.body.expiryDate !== undefined) {
+            const parsedExp = req.body.expiryDate ? new Date(req.body.expiryDate) : null;
+            if (!parsedExp || !Number.isNaN(parsedExp.getTime())) {
+                set.expiryDate = parsedExp;
+            }
+        }
         let inventory;
         if (quantityDelta < 0) {
             inventory = await Inventory.findOneAndUpdate({ branchId, ingredientName, quantity: { $gte: Math.abs(quantityDelta) } }, { $inc: { quantity: quantityDelta }, $set: set }, { new: true, runValidators: true });
@@ -82,10 +92,13 @@ const round2 = (v) => Math.round(Number(v || 0) * 100) / 100;
 
 const receivePoLinesIntoStock = async (po, userId) => {
     for (const line of po.items || []) {
+        const setFields = {};
+        if (Number(line.unitPrice || 0) > 0) setFields.costPerUnit = round2(line.unitPrice);
         const inventory = await Inventory.findOneAndUpdate(
             { branchId: po.branchId, ingredientName: line.ingredientName },
             {
                 $inc: { quantity: line.quantity },
+                ...(Object.keys(setFields).length ? { $set: setFields } : {}),
                 $setOnInsert: { branchId: po.branchId, ingredientName: line.ingredientName, unit: line.unit, threshold: 10 }
             },
             { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }
@@ -399,4 +412,44 @@ exports.bulkImportInventory = async (req, res, next) => {
     } catch (error) {
         next(error);
     }
+};
+
+exports.getSuppliers = async (req, res, next) => {
+    try {
+        const branchId = getRequestedBranchId(req);
+        if (!branchId && !isSuperAdmin(req.user)) return res.status(400).json({ success: false, message: 'branchId is required' });
+        if (branchId) await assertBranchAccess(req.user, branchId);
+        const suppliers = await Supplier.find(branchId ? { branchId, isActive: true } : { isActive: true }).sort({ name: 1 }).lean();
+        res.status(200).json({ success: true, count: suppliers.length, data: suppliers });
+    } catch (error) { next(error); }
+};
+
+exports.createSupplier = async (req, res, next) => {
+    try {
+        const branchId = getRequestedBranchId(req);
+        if (!branchId) return res.status(400).json({ success: false, message: 'branchId is required' });
+        await assertBranchAccess(req.user, branchId);
+        const name = String(req.body.name || '').trim().slice(0, 120);
+        if (name.length < 2) return res.status(400).json({ success: false, message: 'Supplier name is required' });
+        const supplier = await Supplier.create({
+            branchId,
+            name,
+            phone: String(req.body.phone || '').trim().slice(0, 20),
+            gstNumber: String(req.body.gstNumber || '').trim().slice(0, 30),
+            category: String(req.body.category || 'General Groceries').trim().slice(0, 60),
+            notes: String(req.body.notes || '').trim().slice(0, 300)
+        });
+        res.status(201).json({ success: true, data: supplier });
+    } catch (error) { next(error); }
+};
+
+exports.deleteSupplier = async (req, res, next) => {
+    try {
+        const supplier = await Supplier.findById(req.params.id);
+        if (!supplier) return res.status(404).json({ success: false, message: 'Supplier not found' });
+        await assertBranchAccess(req.user, supplier.branchId);
+        supplier.isActive = false;
+        await supplier.save();
+        res.status(200).json({ success: true, message: 'Supplier removed' });
+    } catch (error) { next(error); }
 };

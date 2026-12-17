@@ -10,6 +10,7 @@ const InventoryMovement = require('../../models/InventoryMovement.model');
 const AuditLog = require('../../models/AuditLog.model');
 const socketService = require('../../services/socket.service');
 const { assertBranchAccess, isSuperAdmin } = require('../../utils/access-scope');
+const { convertUnit } = require('../../utils/unit-conversion');
 const { hasPermission } = require('../../middlewares/rbac.middleware');
 const { recordPaidCustomerOrder } = require('../../services/customer-loyalty.service');
 
@@ -49,17 +50,26 @@ const startPreparingWithInventory = async (orderId, userId) => {
             }
             const menuItems = await MenuItem.find({ _id: { $in: [...itemQuantities.keys()] }, branchId: current.branchId }).select('recipe').session(session).lean();
             const requirements = new Map();
+            const rawReqLines = [];
             for (const menuItem of menuItems) {
                 const servings = itemQuantities.get(String(menuItem._id)) || 0;
                 for (const recipeLine of menuItem.recipe || []) {
-                    const inventoryId = String(recipeLine.inventoryId);
-                    const needed = Number(recipeLine.quantityPerServing) * servings;
-                    requirements.set(inventoryId, Math.round(((requirements.get(inventoryId) || 0) + needed) * 10000) / 10000);
+                    rawReqLines.push({
+                        inventoryId: String(recipeLine.inventoryId),
+                        qty: Number(recipeLine.quantityPerServing) * servings,
+                        unit: recipeLine.unit || ''
+                    });
                 }
             }
-            if (requirements.size) {
-                const inventory = await Inventory.find({ _id: { $in: [...requirements.keys()] }, branchId: current.branchId }).session(session);
+            if (rawReqLines.length) {
+                const invIds = [...new Set(rawReqLines.map((r) => r.inventoryId))];
+                const inventory = await Inventory.find({ _id: { $in: invIds }, branchId: current.branchId }).session(session);
                 const byId = new Map(inventory.map((record) => [String(record._id), record]));
+                for (const r of rawReqLines) {
+                    const rec = byId.get(r.inventoryId);
+                    const converted = rec && r.unit ? convertUnit(r.qty, r.unit, rec.unit) : r.qty;
+                    requirements.set(r.inventoryId, Math.round(((requirements.get(r.inventoryId) || 0) + converted) * 10000) / 10000);
+                }
                 for (const [inventoryId, needed] of requirements) {
                     const record = byId.get(inventoryId);
                     if (!record || record.quantity < needed) {
@@ -110,9 +120,10 @@ const restockInventoryForOrder = async (order, userId) => {
                 const servings = itemQuantities.get(String(menuItem._id)) || 0;
                 for (const recipeLine of menuItem.recipe || []) {
                     const inventoryId = String(recipeLine.inventoryId);
-                    const restockAmount = Number(recipeLine.quantityPerServing) * servings;
                     const record = await Inventory.findById(inventoryId).session(session);
                     if (record) {
+                        const rawAmt = Number(recipeLine.quantityPerServing) * servings;
+                        const restockAmount = recipeLine.unit ? convertUnit(rawAmt, recipeLine.unit, record.unit) : rawAmt;
                         record.quantity = Math.round((record.quantity + restockAmount) * 10000) / 10000;
                         await record.save({ session });
                         await InventoryMovement.create([{

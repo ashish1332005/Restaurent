@@ -304,6 +304,31 @@ class RestaurantApi {
     );
     return response.data ?? const {};
   }
+
+  static Future<List<Map<String, dynamic>>> getSuppliers({
+    String? branchId,
+  }) async {
+    final response = await _client.get<Map<String, dynamic>>(
+      '/inventory/suppliers',
+      queryParameters: branchId == null ? null : {'branchId': branchId},
+    );
+    return _records(response.data);
+  }
+
+  static Future<Map<String, dynamic>> createSupplier(
+    Map<String, dynamic> body,
+  ) async {
+    final response = await _client.post<Map<String, dynamic>>(
+      '/inventory/suppliers',
+      data: body,
+    );
+    return Map<String, dynamic>.from(
+      response.data?['data'] as Map? ?? const {},
+    );
+  }
+
+  static Future<void> deleteSupplier(String id) async =>
+      _client.delete<void>('/inventory/suppliers/$id');
   static Future<void> deleteMenuItem(String id) async =>
       _client.delete<void>('/menu/items/$id');
 

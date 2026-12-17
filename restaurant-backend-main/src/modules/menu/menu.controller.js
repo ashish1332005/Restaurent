@@ -206,7 +206,11 @@ exports.updateMenuItemRecipe = async (req, res, next) => {
         if (!item) return res.status(404).json({ success: false, message: 'Menu item not found' });
         await assertBranchAccess(req.user, item.branchId);
         if (!Array.isArray(req.body.recipe)) return res.status(400).json({ success: false, message: 'recipe must be an array' });
-        const recipe = req.body.recipe.map((entry) => ({ inventoryId: entry.inventoryId, quantityPerServing: Number(entry.quantityPerServing) }));
+        const recipe = req.body.recipe.map((entry) => ({
+            inventoryId: entry.inventoryId,
+            quantityPerServing: Number(entry.quantityPerServing),
+            unit: String(entry.unit || '').trim().slice(0, 20)
+        }));
         if (recipe.length > 50 || recipe.some((entry) => !entry.inventoryId || !Number.isFinite(entry.quantityPerServing) || entry.quantityPerServing <= 0 || entry.quantityPerServing > 100000)) return res.status(400).json({ success: false, message: 'Recipe contains invalid ingredient quantities' });
         const ids = recipe.map((entry) => String(entry.inventoryId));
         if (new Set(ids).size !== ids.length) return res.status(400).json({ success: false, message: 'Recipe cannot contain duplicate ingredients' });

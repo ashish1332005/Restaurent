@@ -28,6 +28,15 @@ const inventorySchema = new mongoose.Schema({
         type: Number,
         default: 10,
         min: 0
+    },
+    costPerUnit: {
+        type: Number,
+        default: 0,
+        min: 0
+    },
+    expiryDate: {
+        type: Date,
+        default: null
     }
 }, {
     timestamps: true

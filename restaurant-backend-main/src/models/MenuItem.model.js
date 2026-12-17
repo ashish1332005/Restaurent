@@ -49,7 +49,8 @@ const areaPriceSchema = new mongoose.Schema({
 
 const recipeIngredientSchema = new mongoose.Schema({
     inventoryId: { type: mongoose.Schema.Types.ObjectId, ref: 'Inventory', required: true },
-    quantityPerServing: { type: Number, required: true, min: 0.0001 }
+    quantityPerServing: { type: Number, required: true, min: 0.0001 },
+    unit: { type: String, trim: true, default: '', maxlength: 20 }
 }, { _id: false });
 
 const menuItemSchema = new mongoose.Schema({
