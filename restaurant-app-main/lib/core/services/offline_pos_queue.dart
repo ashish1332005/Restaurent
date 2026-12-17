@@ -1,15 +1,16 @@
 import 'dart:convert';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:hive/hive.dart';
 import '../network/restaurant_api.dart';
 
 class OfflinePosQueue {
+  static const _boxName = 'app_preferences';
   static const _storageKey = 'mehmaan_offline_pos_queue_v1';
 
   static Future<List<Map<String, dynamic>>> getPending() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_storageKey);
-    if (raw == null || raw.isEmpty) return [];
     try {
+      final box = Hive.box(_boxName);
+      final raw = box.get(_storageKey)?.toString();
+      if (raw == null || raw.isEmpty) return [];
       final decoded = jsonDecode(raw);
       if (decoded is List) {
         return decoded
@@ -34,8 +35,10 @@ class OfflinePosQueue {
       'orderPayload': orderPayload,
       if (paymentPayload != null) 'paymentPayload': paymentPayload,
     });
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_storageKey, jsonEncode(list));
+    try {
+      final box = Hive.box(_boxName);
+      await box.put(_storageKey, jsonEncode(list));
+    } catch (_) {}
   }
 
   static Future<int> syncAll() async {
@@ -64,8 +67,10 @@ class OfflinePosQueue {
       }
     }
 
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_storageKey, jsonEncode(remaining));
+    try {
+      final box = Hive.box(_boxName);
+      await box.put(_storageKey, jsonEncode(remaining));
+    } catch (_) {}
     return synced;
   }
 }
