@@ -462,10 +462,15 @@ class AdminOperationsPanel extends StatelessWidget {
                         onPressed: () => _printOrderSlip(context, oid, isKot: true),
                       ),
                       IconButton(
-                        tooltip: 'Print Bill',
+                        tooltip: payment == 'Paid' ? 'Reprint Duplicate Bill' : 'Print Bill',
                         visualDensity: VisualDensity.compact,
                         icon: const Icon(Icons.print_rounded, size: 17),
-                        onPressed: () => _printOrderSlip(context, oid, isKot: false),
+                        onPressed: () => _printOrderSlip(
+                          context,
+                          oid,
+                          isKot: false,
+                          reprint: payment == 'Paid',
+                        ),
                       ),
                       IconButton(
                         tooltip: 'WhatsApp Bill',
@@ -5799,12 +5804,17 @@ class AdminOperationsPanel extends StatelessWidget {
     BuildContext context,
     String orderId, {
     bool isKot = false,
+    bool reprint = false,
   }) async {
     if (orderId.isEmpty) return;
     try {
       final data = isKot
           ? await RestaurantApi.getKotReceipt(orderId, width: 80)
-          : await RestaurantApi.getBillReceipt(orderId, width: 80);
+          : await RestaurantApi.getBillReceipt(
+              orderId,
+              width: 80,
+              reprint: reprint,
+            );
       final rawText = '${data['rawText'] ?? ''}';
       if (rawText.trim().isEmpty) {
         if (context.mounted) _message(context, 'Receipt is empty.');

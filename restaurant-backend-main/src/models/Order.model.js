@@ -4,7 +4,7 @@ const orderItemSchema = new mongoose.Schema({
     menuItem: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'MenuItem',
-        required: true
+        default: null
     },
     itemName: {
         type: String,

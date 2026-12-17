@@ -117,7 +117,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   List<int> _allowedPages(String value) => switch (value) {
     'Kitchen' => const [4, 7],
     'Waiter' => const [5, 1, 3, 6],
-    'Cashier' => const [5, 1],
+    'Cashier' => const [5, 3, 1, 10],
     'Admin' ||
     'Restaurant Admin' ||
     'Manager' ||
@@ -437,7 +437,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     } else if (role == 'Kitchen') {
       primary = const [4, 1];
     } else if (role == 'Cashier') {
-      primary = const [5, 1, 3];
+      primary = const [5, 3, 1, 10];
     } else {
       primary = const [0, 1, 2, 3];
     }

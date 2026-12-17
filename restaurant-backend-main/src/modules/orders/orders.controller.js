@@ -171,17 +171,38 @@ exports.createOrder = async (req, res, next) => {
         }
         const requestedItems = Array.isArray(req.body.items) ? req.body.items : [];
         if (!requestedItems.length || requestedItems.length > 50) return res.status(400).json({ success: false, message: 'Add between 1 and 50 items' });
-        const menuIds = requestedItems.map((item) => item.menuItem);
+        const menuIds = requestedItems.filter((item) => !item.isOpenItem).map((item) => item.menuItem);
         if (menuIds.some((id) => !id)) return res.status(400).json({ success: false, message: 'Invalid menu item' });
-        const menuItems = await MenuItem.find({ _id: { $in: menuIds }, branchId, isAvailable: true }).lean();
+        const menuItems = menuIds.length
+            ? await MenuItem.find({ _id: { $in: menuIds }, branchId, isAvailable: true }).lean()
+            : [];
         const menuById = new Map(menuItems.map((item) => [String(item._id), item]));
         if (menuById.size !== new Set(menuIds.map(String)).size) return res.status(400).json({ success: false, message: 'Some menu items are unavailable' });
         let subTotal = 0;
         let itemDiscount = 0;
         let tax = 0;
         const items = requestedItems.map((requested) => {
-            const menuItem = menuById.get(String(requested.menuItem));
             const quantity = Math.min(50, Math.max(1, Number.parseInt(requested.quantity, 10) || 1));
+            if (requested.isOpenItem) {
+                const customName = String(requested.customName || requested.itemName || '').trim().slice(0, 100);
+                const customPrice = Math.round(Math.max(0, Number(requested.customPrice ?? requested.price ?? 0)) * 100) / 100;
+                if (customName.length < 2) { const error = new Error('Open item name is required'); error.statusCode = 400; throw error; }
+                const lineSubtotal = customPrice * quantity;
+                const lineTax = lineSubtotal * 0.05;
+                subTotal += lineSubtotal;
+                tax += lineTax;
+                return {
+                    menuItem: null,
+                    itemName: customName,
+                    taxRate: 5,
+                    quantity,
+                    price: customPrice,
+                    selectedVariant: 'Open Item',
+                    selectedAddOns: [],
+                    notes: String(requested.notes || '').trim().slice(0, 300)
+                };
+            }
+            const menuItem = menuById.get(String(requested.menuItem));
             const selectedVariant = String(requested.selectedVariant || '').trim();
             const variant = selectedVariant ? (menuItem.variants || []).find((entry) => entry.name === selectedVariant) : null;
             if (selectedVariant && !variant) { const error = new Error(`Invalid variant for ${menuItem.name}`); error.statusCode = 400; throw error; }

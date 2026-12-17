@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/network/restaurant_api.dart';
 import '../../../core/services/report_download_service.dart';
+import '../../../core/storage/local_storage.dart';
 
 class AdminReportsPanel extends StatefulWidget {
   const AdminReportsPanel({super.key, required this.branchId});
@@ -23,9 +24,12 @@ class _AdminReportsPanelState extends State<AdminReportsPanel> {
   String customerSearch = '';
   Map<String, dynamic> sales = {}, menu = {}, cashSummary = {}, exec = {};
   List<Map<String, dynamic>> customers = [];
+  bool get _isCashierOnly => (LocalStorage.getRole() ?? '') == 'Cashier';
+
   @override
   void initState() {
     super.initState();
+    if (_isCashierOnly) activeTab = 1;
     _load();
   }
 
@@ -56,6 +60,18 @@ class _AdminReportsPanelState extends State<AdminReportsPanel> {
     }
     setState(() => loading = true);
     try {
+      if (_isCashierOnly) {
+        final cash = await RestaurantApi.getCashRegisterSummary(widget.branchId!)
+            .catchError((_) => <String, dynamic>{});
+        if (mounted) {
+          setState(() {
+            cashSummary = cash;
+            activeTab = 1;
+            loading = false;
+          });
+        }
+        return;
+      }
       final result = await Future.wait([
         RestaurantApi.getSalesReport(query),
         RestaurantApi.getMenuPerformanceReport(query),
@@ -204,14 +220,26 @@ class _AdminReportsPanelState extends State<AdminReportsPanel> {
         Wrap(
           spacing: 8,
           runSpacing: 8,
-          children: [
-            _tabPill(0, Icons.bar_chart_rounded, 'Executive Dashboard'),
-            _tabPill(5, Icons.auto_awesome_rounded, 'Ask Mehmaan AI'),
-            _tabPill(3, Icons.table_chart_outlined, 'Categorized Reports'),
-            _tabPill(4, Icons.people_alt_outlined, 'CRM & Customers'),
-            _tabPill(1, Icons.point_of_sale_rounded, 'Cash Register (Z-Report)'),
-            _tabPill(2, Icons.shield_outlined, 'Staff Audit Log'),
-          ],
+          children: _isCashierOnly
+              ? [
+                  _tabPill(
+                    1,
+                    Icons.point_of_sale_rounded,
+                    'Cash Register (Z-Report)',
+                  ),
+                ]
+              : [
+                  _tabPill(0, Icons.bar_chart_rounded, 'Executive Dashboard'),
+                  _tabPill(5, Icons.auto_awesome_rounded, 'Ask Mehmaan AI'),
+                  _tabPill(3, Icons.table_chart_outlined, 'Categorized Reports'),
+                  _tabPill(4, Icons.people_alt_outlined, 'CRM & Customers'),
+                  _tabPill(
+                    1,
+                    Icons.point_of_sale_rounded,
+                    'Cash Register (Z-Report)',
+                  ),
+                  _tabPill(2, Icons.shield_outlined, 'Staff Audit Log'),
+                ],
         ),
         const SizedBox(height: 14),
         if (loading)

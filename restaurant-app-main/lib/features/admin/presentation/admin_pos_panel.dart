@@ -530,6 +530,93 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
     }
   }
 
+  Future<void> _addOpenItemDialog() async {
+    final nameCtrl = TextEditingController();
+    final priceCtrl = TextEditingController();
+    final qtyCtrl = TextEditingController(text: '1');
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Add Open / Custom Item'),
+        content: SizedBox(
+          width: 360,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: nameCtrl,
+                autofocus: true,
+                decoration: const InputDecoration(
+                  labelText: 'Item Name * (e.g. Mineral Water / Packing)',
+                ),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    flex: 2,
+                    child: TextField(
+                      controller: priceCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(labelText: 'Price (₹) *'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                      controller: qtyCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(labelText: 'Qty'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFD92D20),
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Add to Bill'),
+          ),
+        ],
+      ),
+    );
+    final customName = nameCtrl.text.trim();
+    final customPrice = double.tryParse(priceCtrl.text.trim()) ?? -1;
+    final customQty = int.tryParse(qtyCtrl.text.trim()) ?? 1;
+    nameCtrl.dispose();
+    priceCtrl.dispose();
+    qtyCtrl.dispose();
+    if (ok != true || customName.length < 2 || customPrice < 0 || customQty < 1) {
+      return;
+    }
+    final key = 'open_${DateTime.now().millisecondsSinceEpoch}';
+    setState(() {
+      cart[key] = _PosLine(
+        item: {
+          '_id': key,
+          'name': customName,
+          'basePrice': customPrice,
+          'taxRate': 5,
+          'discount': 0,
+          'isOpenItem': true,
+        },
+        variant: 'Open Item',
+        addOns: const [],
+        quantity: customQty,
+        unitPrice: customPrice,
+      );
+    });
+  }
+
   void _quickAdd(Map<String, dynamic> item) {
     HapticFeedback.lightImpact();
     final key = '${item['_id']}::';
@@ -600,6 +687,15 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
                     checkout,
                   ],
                 ),
+              ),
+              TextButton.icon(
+                onPressed: busy ? null : _addOpenItemDialog,
+                style: TextButton.styleFrom(
+                  foregroundColor: const Color(0xFF1F2937),
+                  visualDensity: VisualDensity.compact,
+                ),
+                icon: const Icon(Icons.add_box_outlined, size: 16),
+                label: const Text('Open Item'),
               ),
               if (cart.isNotEmpty)
                 Positioned(
@@ -1342,6 +1438,15 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
                     color: const Color(0xFF111827),
                   ),
                 ),
+              ),
+              TextButton.icon(
+                onPressed: busy ? null : _addOpenItemDialog,
+                style: TextButton.styleFrom(
+                  foregroundColor: const Color(0xFF1F2937),
+                  visualDensity: VisualDensity.compact,
+                ),
+                icon: const Icon(Icons.add_box_outlined, size: 16),
+                label: const Text('Open Item'),
               ),
               if (cart.isNotEmpty)
                 TextButton.icon(
@@ -2236,12 +2341,19 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
       'manualDiscount': manualDiscount,
       'items': cart.values
           .map(
-            (line) => {
-              'menuItem': line.item['_id'],
-              'quantity': line.quantity,
-              'selectedVariant': line.variant,
-              'selectedAddOns': line.addOns,
-            },
+            (line) => line.item['isOpenItem'] == true
+                ? {
+                    'isOpenItem': true,
+                    'customName': line.item['name'],
+                    'customPrice': line.unitPrice,
+                    'quantity': line.quantity,
+                  }
+                : {
+                    'menuItem': line.item['_id'],
+                    'quantity': line.quantity,
+                    'selectedVariant': line.variant,
+                    'selectedAddOns': line.addOns,
+                  },
           )
           .toList(),
     };
