@@ -32,6 +32,7 @@ class _AdminSettingsPanelState extends State<AdminSettingsPanel> {
   String menuLayout = 'list';
   bool showLogo = true;
   bool showImages = true;
+  int _settingsTab = 0;
   late final String role;
   final name = TextEditingController(),
       header = TextEditingController(),
@@ -191,118 +192,204 @@ class _AdminSettingsPanelState extends State<AdminSettingsPanel> {
   }
 
   @override
-  Widget build(BuildContext context) => Form(
-    key: formKey,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Wrap(
-          spacing: 12,
-          runSpacing: 10,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Text(
-              'Restaurant settings',
-              style: GoogleFonts.inter(
-                fontSize: 27,
-                fontWeight: FontWeight.w700,
+  Widget build(BuildContext context) {
+    const tabMeta = <(IconData, String)>[
+      (Icons.storefront_outlined, 'General'),
+      (Icons.palette_outlined, 'QR Menu'),
+      (Icons.receipt_long_outlined, 'Billing & UPI'),
+      (Icons.apps_outlined, 'More'),
+    ];
+    return Form(
+      key: formKey,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Settings',
+                      style: GoogleFonts.inter(
+                        fontSize: 24,
+                        fontWeight: FontWeight.w800,
+                        color: const Color(0xFF0F172A),
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Choose a tab below to update your restaurant, QR menu or billing.',
+                      style: GoogleFonts.inter(
+                        fontSize: 13,
+                        color: const Color(0xFF64748B),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            if (restaurant.isNotEmpty)
-              _tag('${restaurant['subscriptionPlan'] ?? 'Basic'} plan'),
-            if (restaurant.isNotEmpty)
-              _tag('${restaurant['subscriptionStatus'] ?? 'Unknown'}'),
-            OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(
-                foregroundColor: const Color(0xFFD92D20),
-                side: const BorderSide(color: Color(0xFFD92D20)),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              ),
-              onPressed: () => context.push('/subscription'),
-              icon: const Icon(Icons.bolt, size: 16),
-              label: const Text('Plans & Billing', style: TextStyle(fontWeight: FontWeight.bold)),
-            ),
-            if (canEditRestaurant) ...[
-              OutlinedButton.icon(
-                onPressed: _openCouponsDialog,
-                icon: const Icon(Icons.local_offer_outlined, size: 16),
-                label: const Text('Coupons & Offers'),
-              ),
-              OutlinedButton.icon(
-                onPressed: _addBranchDialog,
-                icon: const Icon(Icons.add_business_outlined, size: 16),
-                label: const Text('+ Add Branch'),
-              ),
-              OutlinedButton.icon(
-                onPressed: _downloadFullBackup,
-                icon: const Icon(Icons.cloud_download_outlined, size: 16),
-                label: const Text('Backup Data'),
+              if (restaurant.isNotEmpty) ...[
+                _tag('${restaurant['subscriptionPlan'] ?? 'Basic'}'),
+                const SizedBox(width: 6),
+              ],
+              IconButton(
+                tooltip: 'Refresh',
+                onPressed: _load,
+                icon: const Icon(Icons.refresh_rounded),
               ),
             ],
-            IconButton(onPressed: _load, icon: const Icon(Icons.refresh)),
-          ],
-        ),
-        const SizedBox(height: 14),
-        if (loading)
-          const Center(
-            child: Padding(
-              padding: EdgeInsets.all(45),
-              child: CircularProgressIndicator(),
+          ),
+          const SizedBox(height: 14),
+          // Simple 4-tab switcher so Settings never feels lengthy
+          Container(
+            padding: const EdgeInsets.all(5),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF1F5F9),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
             ),
-          )
-        else
-          LayoutBuilder(
-            builder: (_, box) {
-              final wide = box.maxWidth >= 900;
-              final restaurantCard = _restaurantCard();
-              final branchCard = _branchCard();
-              final paymentCard = _paymentCard();
-              return Column(
-                children: [
-                  wide
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (int i = 0; i < tabMeta.length; i++)
+                  ChoiceChip(
+                    avatar: Icon(
+                      tabMeta[i].$1,
+                      size: 16,
+                      color: _settingsTab == i
+                          ? Colors.white
+                          : const Color(0xFF475569),
+                    ),
+                    label: Text(
+                      tabMeta[i].$2,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: _settingsTab == i
+                            ? Colors.white
+                            : const Color(0xFF1E293B),
+                      ),
+                    ),
+                    selected: _settingsTab == i,
+                    selectedColor: const Color(0xFFD92D20),
+                    backgroundColor: Colors.transparent,
+                    showCheckmark: false,
+                    side: BorderSide.none,
+                    onSelected: (_) => setState(() => _settingsTab = i),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          if (loading)
+            const Center(
+              child: Padding(
+                padding: EdgeInsets.all(45),
+                child: CircularProgressIndicator(),
+              ),
+            )
+          else ...[
+            if (_settingsTab == 0)
+              LayoutBuilder(
+                builder: (_, box) {
+                  final wide = box.maxWidth >= 900;
+                  final rCard = _restaurantCard();
+                  final bCard = _branchCard();
+                  return wide
                       ? Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Expanded(child: restaurantCard),
+                            Expanded(child: rCard),
                             const SizedBox(width: 14),
-                            Expanded(child: branchCard),
+                            Expanded(child: bCard),
                           ],
                         )
                       : Column(
                           children: [
-                            restaurantCard,
+                            rCard,
                             const SizedBox(height: 14),
-                            branchCard,
+                            bCard,
                           ],
-                        ),
-                  const SizedBox(height: 14),
-                  paymentCard,
-                  const SizedBox(height: 16),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: FilledButton.icon(
-                      onPressed: saving ? null : _save,
-                      icon: saving
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
-                              ),
-                            )
-                          : const Icon(Icons.save_outlined),
-                      label: const Text('Save settings'),
+                        );
+                },
+              )
+            else if (_settingsTab == 1)
+              _card('Customer QR Menu Appearance', [
+                TextFormField(
+                  controller: header,
+                  enabled: canEditRestaurant,
+                  onChanged: (_) => setState(() {}),
+                  decoration: const InputDecoration(
+                    labelText: 'QR Menu Tagline',
+                    hintText: 'e.g. Fresh food, made for your table',
+                  ),
+                ),
+                const SizedBox(height: 14),
+                _qrMenuCustomizer(),
+              ])
+            else if (_settingsTab == 2)
+              LayoutBuilder(
+                builder: (_, box) {
+                  final wide = box.maxWidth >= 900;
+                  final pCard = _paymentCard();
+                  final gCard = _gstBillCard();
+                  return wide
+                      ? Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(child: pCard),
+                            const SizedBox(width: 14),
+                            Expanded(child: gCard),
+                          ],
+                        )
+                      : Column(
+                          children: [
+                            pCard,
+                            const SizedBox(height: 14),
+                            gCard,
+                          ],
+                        );
+                },
+              )
+            else
+              _moreActionsCard(),
+            if (_settingsTab != 3) ...[
+              const SizedBox(height: 16),
+              Align(
+                alignment: Alignment.centerRight,
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFFD92D20),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 14,
                     ),
                   ),
-                ],
-              );
-            },
-          ),
-      ],
-    ),
-  );
+                  onPressed: saving ? null : _save,
+                  icon: saving
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Icon(Icons.save_outlined),
+                  label: const Text(
+                    'Save Changes',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
   Future<void> _pickUpiQr() async {
     try {
       final file = await FilePicker.pickFile(
@@ -438,17 +525,12 @@ class _AdminSettingsPanelState extends State<AdminSettingsPanel> {
     ),
   ]);
 
-  Widget _restaurantCard() => _card('Restaurant & ordering', [
+  Widget _restaurantCard() => _card('Restaurant Profile', [
     TextFormField(
       controller: name,
       enabled: canEditRestaurant,
+      onChanged: (_) => setState(() {}),
       decoration: const InputDecoration(labelText: 'Restaurant name'),
-    ),
-    const SizedBox(height: 10),
-    TextFormField(
-      controller: header,
-      enabled: canEditRestaurant,
-      decoration: const InputDecoration(labelText: 'Customer menu header'),
     ),
     const SizedBox(height: 12),
     Container(
@@ -612,10 +694,8 @@ class _AdminSettingsPanelState extends State<AdminSettingsPanel> {
         ],
       ],
     ),
-    const SizedBox(height: 14),
-    _qrMenuCustomizer(),
   ]);
-  Widget _branchCard() => _card('Selected branch', [
+  Widget _branchCard() => _card('Branch Details', [
     TextFormField(
       controller: branchName,
       decoration: const InputDecoration(labelText: 'Branch name'),
@@ -678,31 +758,24 @@ class _AdminSettingsPanelState extends State<AdminSettingsPanel> {
       controller: timezone,
       decoration: const InputDecoration(
         labelText: 'Timezone',
-        helperText:
-            'IANA timezone used for menu schedules · Example: Asia/Kolkata',
+        helperText: 'Example: Asia/Kolkata',
       ),
     ),
-    const SizedBox(height: 12),
-    Row(
-      children: [
-        Expanded(
-          child: TextFormField(
-            controller: gstNumber,
-            decoration: const InputDecoration(
-              labelText: 'GSTIN (printed on GST bills)',
-            ),
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: TextFormField(
-            controller: fssaiNumber,
-            decoration: const InputDecoration(
-              labelText: 'FSSAI License No.',
-            ),
-          ),
-        ),
-      ],
+  ]);
+
+  Widget _gstBillCard() => _card('GST Bill & Receipt Details', [
+    TextFormField(
+      controller: gstNumber,
+      decoration: const InputDecoration(
+        labelText: 'GSTIN (printed on GST bills)',
+      ),
+    ),
+    const SizedBox(height: 10),
+    TextFormField(
+      controller: fssaiNumber,
+      decoration: const InputDecoration(
+        labelText: 'FSSAI License No.',
+      ),
     ),
     const SizedBox(height: 10),
     TextFormField(
@@ -721,6 +794,95 @@ class _AdminSettingsPanelState extends State<AdminSettingsPanel> {
       ),
     ),
   ]);
+
+  Widget _moreActionsCard() {
+    final actions = <(IconData, String, String, Color, VoidCallback)>[
+      (
+        Icons.bolt_rounded,
+        'Plans & Billing',
+        'View or upgrade your Mehmaan OS plan (${restaurant['subscriptionPlan'] ?? 'Basic'}).',
+        const Color(0xFFD92D20),
+        () => context.push('/subscription'),
+      ),
+      if (canEditRestaurant) ...[
+        (
+          Icons.local_offer_outlined,
+          'Coupons & Offers',
+          'Create % or flat ₹ discount codes for customers.',
+          const Color(0xFF059669),
+          _openCouponsDialog,
+        ),
+        (
+          Icons.add_business_outlined,
+          'Add New Branch / Outlet',
+          'Open another outlet under the same restaurant account.',
+          const Color(0xFF2563EB),
+          _addBranchDialog,
+        ),
+        (
+          Icons.cloud_download_outlined,
+          'Download Full Backup (JSON)',
+          'Save menu, tables, staff, inventory & orders locally.',
+          const Color(0xFF7C3AED),
+          _downloadFullBackup,
+        ),
+      ],
+    ];
+    return Wrap(
+      spacing: 12,
+      runSpacing: 12,
+      children: actions.map((a) {
+        return SizedBox(
+          width: 300,
+          child: InkWell(
+            onTap: a.$5,
+            borderRadius: BorderRadius.circular(14),
+            child: Container(
+              padding: const EdgeInsets.all(16),
+              decoration: _box(),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: a.$4.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(a.$1, color: a.$4, size: 22),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          a.$2,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 14,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          a.$3,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: Color(0xFF64748B),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      }).toList(),
+    );
+  }
   Color _hexColor(String raw, Color fallback) {
     final cleaned = raw.trim().replaceFirst('#', '');
     if (cleaned.length != 6) return fallback;

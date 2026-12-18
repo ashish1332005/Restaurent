@@ -33,10 +33,9 @@ class DesktopAdminSidebar extends StatelessWidget {
   final VoidCallback onSignOut;
 
   static const _sections = <DesktopNavSection>[
-    DesktopNavSection(title: 'OVERVIEW', pages: [0, 10]),
-    DesktopNavSection(title: 'LIVE OPERATIONS', pages: [1, 5, 3, 4, 6]),
-    DesktopNavSection(title: 'CATALOG & STOCK', pages: [2, 7]),
-    DesktopNavSection(title: 'TEAM & WORKSPACE', pages: [8, 9, 11]),
+    DesktopNavSection(title: 'DAILY', pages: [0, 5, 3, 1, 4, 6]),
+    DesktopNavSection(title: 'MANAGE', pages: [2, 7, 8, 9]),
+    DesktopNavSection(title: 'BUSINESS', pages: [10, 11]),
   ];
 
   @override

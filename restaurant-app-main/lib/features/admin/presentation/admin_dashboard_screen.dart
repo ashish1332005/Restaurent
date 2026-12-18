@@ -1141,8 +1141,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               child: Column(
                 children: [
                   _desktopBentoCard(
-                    title: 'Live Operations Pulse',
-                    subtitle: 'Real-time kitchen, floor & billing status',
+                    title: 'Live Kitchen & Floor',
+                    subtitle: 'Pending items & billing status',
                     actionLabel: 'Open Orders',
                     onAction: () => setState(() => selected = 1),
                     child: LayoutBuilder(
@@ -1184,55 +1184,6 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                               title: 'Tables Cleaning',
                               value: '$cleaning',
                               onTap: () => setState(() => selected = 3),
-                            ),
-                          ],
-                        );
-                      },
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  _desktopBentoCard(
-                    title: 'Business Health & Insights',
-                    subtitle: 'Customer loyalty & catalog availability',
-                    actionLabel: 'Full Analytics',
-                    onAction: () => setState(() => selected = 10),
-                    child: LayoutBuilder(
-                      builder: (context, c) {
-                        const gap = 12.0;
-                        final w = (c.maxWidth - gap) / 2;
-                        return Wrap(
-                          spacing: gap,
-                          runSpacing: gap,
-                          children: [
-                            _desktopMiniStat(
-                              width: w,
-                              icon: Icons.groups_outlined,
-                              color: const Color(0xFF2563EB),
-                              title: 'Repeat Guests',
-                              value: '$regularsCount guests',
-                            ),
-                            _desktopMiniStat(
-                              width: w,
-                              icon: Icons.local_fire_department_outlined,
-                              color: const Color(0xFFEA580C),
-                              title: 'Active Dishes',
-                              value: '$trackedDishesCount tracked',
-                            ),
-                            _desktopMiniStat(
-                              width: w,
-                              icon: Icons.inventory_2_outlined,
-                              color: const Color(0xFF475569),
-                              title: 'Sold Out / Hidden',
-                              value: '$unavailable items',
-                              onTap: () => setState(() => selected = 2),
-                            ),
-                            _desktopMiniStat(
-                              width: w,
-                              icon: Icons.trending_down_rounded,
-                              color: const Color(0xFFD97706),
-                              title: 'Low-Moving Items',
-                              value: '$lowSellingCount items',
-                              onTap: () => setState(() => selected = 2),
                             ),
                           ],
                         );
@@ -1341,37 +1292,6 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                               },
                             ).toList(),
                           ),
-                  ),
-                  const SizedBox(height: 16),
-                  _desktopBentoCard(
-                    title: 'Workspace Shortcuts',
-                    subtitle: '1-click access to daily tools',
-                    child: Wrap(
-                      spacing: 10,
-                      runSpacing: 10,
-                      children: [
-                        _desktopShortcutChip(
-                          icon: Icons.restaurant_menu_rounded,
-                          label: 'Edit Menu',
-                          onTap: () => setState(() => selected = 2),
-                        ),
-                        _desktopShortcutChip(
-                          icon: Icons.inventory_2_outlined,
-                          label: 'Inventory',
-                          onTap: () => setState(() => selected = 7),
-                        ),
-                        _desktopShortcutChip(
-                          icon: Icons.groups_outlined,
-                          label: 'Staff',
-                          onTap: () => setState(() => selected = 8),
-                        ),
-                        _desktopShortcutChip(
-                          icon: Icons.settings_outlined,
-                          label: 'Settings & GPS',
-                          onTap: () => setState(() => selected = 11),
-                        ),
-                      ],
-                    ),
                   ),
                 ],
               ),
