@@ -1621,7 +1621,7 @@ class _AdminReportsPanelState extends State<AdminReportsPanel> {
                       label: const Text('Khata / Dues'),
                     ),
                     OutlinedButton.icon(
-                      onPressed: () => _shareZReportWhatsApp(live),
+                      onPressed: () => _shareZReportWhatsApp(Map<String, dynamic>.from(live)),
                       icon: const Icon(Icons.share_outlined, size: 16),
                       label: const Text('WhatsApp Z-Report'),
                     ),
