@@ -21,7 +21,7 @@ const invoiceSchema = new mongoose.Schema({
     },
     paymentMethod: {
         type: String,
-        enum: ['Cash', 'Card', 'UPI', 'Wallet', 'Split'],
+        enum: ['Cash', 'Card', 'UPI', 'Wallet', 'Split', 'Credit'],
         required: true
     },
     transactionId: String,

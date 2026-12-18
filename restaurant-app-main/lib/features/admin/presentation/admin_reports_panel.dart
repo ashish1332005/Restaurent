@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../../core/network/restaurant_api.dart';
 import '../../../core/services/report_download_service.dart';
 import '../../../core/storage/local_storage.dart';
@@ -1296,6 +1297,176 @@ class _AdminReportsPanelState extends State<AdminReportsPanel> {
     }
   }
 
+  Future<void> _shareZReportWhatsApp(Map<String, dynamic> live) async {
+    final totalSales = (live['totalSales'] as num?)?.toDouble() ?? 0;
+    final totalExp = (live['totalExpenses'] as num?)?.toDouble() ?? 0;
+    final netProfit = totalSales - totalExp;
+    final text = '${live['zReportWhatsAppText'] ?? ''}'.trim().isNotEmpty
+        ? '${live['zReportWhatsAppText']}'
+        : [
+            'Mehmaan OS — Shift Z-Report',
+            'Total Sales: ₹${totalSales.toStringAsFixed(0)}',
+            'Cash: ₹${_money(live['cashSales'])} | UPI: ₹${_money(live['upiSales'])} | Card: ₹${_money(live['cardSales'])}',
+            'Expenses: ₹${totalExp.toStringAsFixed(0)}',
+            'Net Profit: ₹${netProfit.toStringAsFixed(0)}',
+            'Expected Drawer Cash: ₹${_money(live['expectedClosingCash'])}',
+          ].join('\n');
+    final uri = Uri.parse(
+      'https://wa.me/?text=${Uri.encodeComponent(text)}',
+    );
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
+
+  Future<void> _openKhataDialog() async {
+    if (widget.branchId == null) return;
+    Map<String, dynamic> khata = {};
+    bool busy = true;
+    String? err;
+
+    Future<void> loadKhata(StateSetter setD) async {
+      setD(() {
+        busy = true;
+        err = null;
+      });
+      try {
+        final data = await RestaurantApi.getKhataLedger(
+          branchId: widget.branchId,
+        );
+        setD(() {
+          khata = data;
+          busy = false;
+        });
+      } catch (e) {
+        setD(() {
+          err = RestaurantApi.messageFor(e);
+          busy = false;
+        });
+      }
+    }
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) {
+        bool started = false;
+        return StatefulBuilder(
+          builder: (_, setD) {
+            if (!started) {
+              started = true;
+              Future.microtask(() => loadKhata(setD));
+            }
+            final ledger = (khata['ledger'] as List? ?? const [])
+                .whereType<Map>()
+                .map((e) => Map<String, dynamic>.from(e))
+                .toList();
+            final totalDue = (khata['totalOutstanding'] as num?)?.toDouble() ?? 0;
+
+            Future<void> settle(String invoiceId, String method) async {
+              try {
+                await RestaurantApi.settleKhataBill(
+                  invoiceId,
+                  paymentMethod: method,
+                );
+                await loadKhata(setD);
+                if (mounted) _message('Khata bill settled via $method');
+              } catch (e) {
+                if (mounted) _message(RestaurantApi.messageFor(e));
+              }
+            }
+
+            return AlertDialog(
+              title: Row(
+                children: [
+                  const Icon(Icons.menu_book_outlined),
+                  const SizedBox(width: 8),
+                  const Expanded(child: Text('Customer Khata / Udhaar Ledger')),
+                  Text(
+                    'Due: ₹${totalDue.toStringAsFixed(0)}',
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFFD92D20),
+                    ),
+                  ),
+                ],
+              ),
+              content: SizedBox(
+                width: 560,
+                height: 380,
+                child: busy
+                    ? const Center(child: CircularProgressIndicator())
+                    : err != null
+                    ? Center(child: Text(err!))
+                    : ledger.isEmpty
+                    ? const Center(
+                        child: Text(
+                          'No pending Credit / Udhaar bills. All settled!',
+                        ),
+                      )
+                    : ListView.separated(
+                        itemCount: ledger.length,
+                        separatorBuilder: (_, __) => const Divider(height: 1),
+                        itemBuilder: (_, i) {
+                          final row = ledger[i];
+                          final invs = (row['invoices'] as List? ?? const [])
+                              .whereType<Map>()
+                              .toList();
+                          return ExpansionTile(
+                            title: Text(
+                              '${row['customerName'] ?? 'Guest'}${('${row['customerPhone'] ?? ''}').isEmpty ? '' : ' · ${row['customerPhone']}'}',
+                              style: const TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                            trailing: Text(
+                              '₹${((row['totalDue'] as num?)?.toDouble() ?? 0).toStringAsFixed(0)}',
+                              style: const TextStyle(
+                                color: Color(0xFFD92D20),
+                                fontWeight: FontWeight.w800,
+                                fontSize: 15,
+                              ),
+                            ),
+                            children: invs.map((inv) {
+                              final iid = '${inv['_id'] ?? ''}';
+                              final amt = (inv['amount'] as num?)?.toDouble() ?? 0;
+                              return ListTile(
+                                dense: true,
+                                title: Text(
+                                  '${inv['invoiceNumber'] ?? 'Bill'} · ₹${amt.toStringAsFixed(0)}',
+                                ),
+                                trailing: Wrap(
+                                  spacing: 6,
+                                  children: [
+                                    TextButton(
+                                      onPressed: () => settle(iid, 'Cash'),
+                                      child: const Text('Cash'),
+                                    ),
+                                    TextButton(
+                                      onPressed: () => settle(iid, 'UPI'),
+                                      child: const Text('UPI'),
+                                    ),
+                                    TextButton(
+                                      onPressed: () => settle(iid, 'Card'),
+                                      child: const Text('Card'),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            }).toList(),
+                          );
+                        },
+                      ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('Close'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
   Future<void> _closeShiftDialog(double expectedCash) async {
     if (widget.branchId == null || cashBusy) return;
     final actualCtrl = TextEditingController(
@@ -1445,6 +1616,16 @@ class _AdminReportsPanelState extends State<AdminReportsPanel> {
                     )
                   else ...[
                     OutlinedButton.icon(
+                      onPressed: _openKhataDialog,
+                      icon: const Icon(Icons.menu_book_outlined, size: 16),
+                      label: const Text('Khata / Dues'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () => _shareZReportWhatsApp(live),
+                      icon: const Icon(Icons.share_outlined, size: 16),
+                      label: const Text('WhatsApp Z-Report'),
+                    ),
+                    OutlinedButton.icon(
                       onPressed: cashBusy ? null : _addExpenseDialog,
                       icon: const Icon(Icons.remove_circle_outline, size: 16),
                       label: const Text('Add Expense'),
@@ -1472,6 +1653,11 @@ class _AdminReportsPanelState extends State<AdminReportsPanel> {
                   _miniStat('UPI / PhonePe', '₹${_money(live['upiSales'])}', const Color(0xFF2563EB)),
                   _miniStat('Card Sales', '₹${_money(live['cardSales'])}', const Color(0xFF7C3AED)),
                   _miniStat('Petty Expenses', '-₹${_money(live['totalExpenses'])}', const Color(0xFFD97706)),
+                  _miniStat(
+                    'Net Profit',
+                    '₹${_money((live['totalSales'] as num? ?? 0) - (live['totalExpenses'] as num? ?? 0))}',
+                    const Color(0xFF059669),
+                  ),
                   _miniStat('Expected Drawer Cash', '₹${_money(expectedCash)}', const Color(0xFFD92D20)),
                 ],
               ),

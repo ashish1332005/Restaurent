@@ -6,6 +6,7 @@ const TableSession = require('../../models/TableSession.model');
 const Branch = require('../../models/Branch.model');
 const Restaurant = require('../../models/Restaurant.model');
 const MenuItem = require('../../models/MenuItem.model');
+const Feedback = require('../../models/Feedback.model');
 const mongooseConnection = require('mongoose');
 const Order = require('../../models/Order.model');
 const ServiceRequest = require('../../models/ServiceRequest.model');
@@ -600,6 +601,34 @@ router.post('/table/:tableCode/request', async (req, res, next) => {
       // The request remains valid even if sockets are unavailable.
     }
     res.status(201).json({ success: true, data: serviceRequest });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post('/table/:tableCode/feedback', async (req, res, next) => {
+  try {
+    const table = await findTableByToken(normalizeTableToken(req.params.tableCode)).lean();
+    if (!table) return res.status(404).json({ success: false, message: 'Table QR not found' });
+    const branch = await Branch.findById(table.branchId).lean();
+    if (!branch) return res.status(404).json({ success: false, message: 'Branch not found' });
+    const rating = Math.round(Number(req.body.rating || 0));
+    if (!Number.isFinite(rating) || rating < 1 || rating > 5) {
+      return res.status(400).json({ success: false, message: 'Rating must be between 1 and 5 stars' });
+    }
+    const comments = String(req.body.comments || '').trim().slice(0, 1000);
+    const customerName = String(req.body.customerName || 'Guest').trim().slice(0, 80);
+    const customerPhone = normalizePhone(req.body.customerPhone);
+    const feedback = await Feedback.create({
+      restaurantId: branch.restaurantId,
+      branchId: branch._id,
+      tableId: table._id,
+      rating,
+      comments,
+      customerName,
+      customerPhone
+    });
+    res.status(201).json({ success: true, data: feedback });
   } catch (error) {
     next(error);
   }

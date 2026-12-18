@@ -1042,11 +1042,25 @@
         <input type="text" id="kitchenNotes" placeholder="e.g. Less spicy, extra onions, hot naan" />
       </div>
 
+      <!-- Coupon Code Box -->
+      <div class="form-group" style="margin-top:10px;">
+        <label>Have a Coupon Code?</label>
+        <div style="display:flex; gap:8px;">
+          <input type="text" id="couponInput" placeholder="e.g. WELCOME10" style="flex:1; text-transform:uppercase;" />
+          <button type="button" onclick="applyCoupon()" style="padding:0 16px; border:none; border-radius:10px; background:var(--dark); color:#fff; font-weight:700; cursor:pointer;">Apply</button>
+        </div>
+        <div id="couponStatus" style="font-size:12px; margin-top:4px; color:var(--gray-500);"></div>
+      </div>
+
       <!-- Bill Breakdown in Cart -->
       <div class="bill-summary-box">
         <div class="bill-line">
           <span>Item Total</span>
           <span id="cartSubtotal">₹0.00</span>
+        </div>
+        <div class="bill-line" id="cartDiscountRow" style="display:none; color:#16A34A; font-weight:700;">
+          <span>Coupon Discount</span>
+          <span id="cartDiscount">-₹0.00</span>
         </div>
         <div class="bill-line">
           <span>Taxes & GST (5%)</span>
@@ -1603,11 +1617,77 @@
 
       list.innerHTML = html || '<p style="text-align:center; color:var(--gray-400); padding:20px;">Your cart is empty.</p>';
       const tax = subtotal * 0.05;
-      const grand = subtotal + tax;
+      const discount = Math.min(appliedCouponDiscount || 0, subtotal);
+      const grand = Math.max(0, subtotal - discount + tax);
 
       document.getElementById('cartSubtotal').innerText = '₹' + subtotal.toFixed(2);
+      const dRow = document.getElementById('cartDiscountRow');
+      if (dRow) {
+        dRow.style.display = discount > 0 ? 'flex' : 'none';
+        document.getElementById('cartDiscount').innerText = '-₹' + discount.toFixed(2);
+      }
       document.getElementById('cartTax').innerText = '₹' + tax.toFixed(2);
       document.getElementById('cartGrandTotal').innerText = '₹' + grand.toFixed(2);
+    }
+
+    let appliedCouponCode = '';
+    let appliedCouponDiscount = 0;
+
+    async function applyCoupon() {
+      const input = document.getElementById('couponInput');
+      const statusEl = document.getElementById('couponStatus');
+      const code = (input?.value || '').trim().toUpperCase();
+      if (!code) {
+        appliedCouponCode = '';
+        appliedCouponDiscount = 0;
+        if (statusEl) statusEl.innerText = '';
+        renderCart();
+        return;
+      }
+      const subTotal = Object.values(cart).reduce((s, e) => s + (e.qty * e.item.basePrice), 0);
+      const restId = restaurantData?.restaurant?._id || '';
+      const brId = restaurantData?.branch?._id || '';
+      try {
+        const res = await fetch(API_BASE + '/coupons/validate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ couponCode: code, restaurantId: restId, branchId: brId, subTotal })
+        });
+        const json = await res.json();
+        if (!json.success || !json.data) {
+          appliedCouponCode = '';
+          appliedCouponDiscount = 0;
+          if (statusEl) { statusEl.style.color = '#DC2626'; statusEl.innerText = json.message || 'Invalid coupon'; }
+        } else {
+          appliedCouponCode = json.data.couponCode;
+          appliedCouponDiscount = Number(json.data.discount || 0);
+          if (statusEl) { statusEl.style.color = '#16A34A'; statusEl.innerText = `✅ Applied ${appliedCouponCode} (Saved ₹${appliedCouponDiscount.toFixed(0)})`; }
+        }
+      } catch (e) {
+        if (statusEl) { statusEl.style.color = '#DC2626'; statusEl.innerText = 'Could not validate coupon.'; }
+      }
+      renderCart();
+    }
+
+    async function submitGuestFeedback(rating) {
+      const commentEl = document.getElementById('guestFeedbackText');
+      const statusEl = document.getElementById('guestFeedbackStatus');
+      const name = (document.getElementById('topName')?.value || document.getElementById('custName')?.value || 'Guest').trim();
+      const phone = (document.getElementById('topPhone')?.value || document.getElementById('custPhone')?.value || '').replace(/\D/g, '');
+      try {
+        const res = await fetch(API_BASE + '/qr/table/' + encodeURIComponent(tableCode) + '/feedback', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ rating, comments: (commentEl?.value || '').trim(), customerName: name, customerPhone: phone })
+        });
+        const json = await res.json();
+        if (statusEl) {
+          statusEl.style.color = json.success ? '#16A34A' : '#DC2626';
+          statusEl.innerText = json.success ? `Thank you for rating us ${rating}★!` : (json.message || 'Could not submit feedback');
+        }
+      } catch (_) {
+        if (statusEl) { statusEl.style.color = '#DC2626'; statusEl.innerText = 'Network error. Please try again.'; }
+      }
     }
 
     let userLocation = null;
@@ -1757,6 +1837,7 @@
             customerName: name,
             customerPhone: phone,
             kitchenNotes: notes,
+            couponCode: appliedCouponCode || undefined,
             items,
             latitude: coords ? coords.latitude : undefined,
             longitude: coords ? coords.longitude : undefined
@@ -1957,6 +2038,14 @@
             <button class="btn-main-cta" style="background:#475569;" onclick="callService('Bill')">
               <span>🔔 Pay at Counter / Request Bill</span>
             </button>
+          </div>
+          <div style="background:#F8FAFC; border:1px solid #E2E8F0; border-radius:14px; padding:12px; margin-bottom:14px; text-align:center;">
+            <div style="font-weight:800; font-size:13.5px; color:#0F172A; margin-bottom:6px;">⭐ Rate Your Dining Experience</div>
+            <div style="display:flex; justify-content:center; gap:8px; margin-bottom:8px;">
+              ${[1,2,3,4,5].map(s => `<button type="button" onclick="submitGuestFeedback(${s})" style="font-size:20px; border:1px solid #CBD5E1; background:#fff; border-radius:8px; padding:4px 9px; cursor:pointer;">${s}★</button>`).join('')}
+            </div>
+            <input type="text" id="guestFeedbackText" placeholder="Optional feedback..." style="width:100%; padding:8px 10px; border:1px solid #CBD5E1; border-radius:8px; font-size:12.5px;" />
+            <div id="guestFeedbackStatus" style="font-size:12px; margin-top:6px;"></div>
           </div>
 
           <!-- Google Review & Feedback -->

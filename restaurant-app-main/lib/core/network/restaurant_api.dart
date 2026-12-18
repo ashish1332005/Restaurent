@@ -509,6 +509,48 @@ class RestaurantApi {
     );
   }
 
+  static Future<Map<String, dynamic>> splitOrder(
+    String orderId, {
+    required List<Map<String, dynamic>> items,
+    String? customerName,
+  }) async {
+    final response = await _client.post<Map<String, dynamic>>(
+      '/orders/$orderId/split',
+      data: {
+        'items': items,
+        if (customerName != null && customerName.trim().isNotEmpty)
+          'customerName': customerName.trim(),
+      },
+    );
+    return Map<String, dynamic>.from(
+      response.data?['data'] as Map? ?? const {},
+    );
+  }
+
+  static Future<Map<String, dynamic>> getKhataLedger({
+    String? branchId,
+  }) async {
+    final response = await _client.get<Map<String, dynamic>>(
+      '/orders/khata',
+      queryParameters: {
+        if (branchId != null && branchId.isNotEmpty) 'branchId': branchId,
+      },
+    );
+    return Map<String, dynamic>.from(
+      response.data?['data'] as Map? ?? const {},
+    );
+  }
+
+  static Future<void> settleKhataBill(
+    String invoiceId, {
+    required String paymentMethod,
+  }) async {
+    await _client.post<void>(
+      '/orders/khata/$invoiceId/settle',
+      data: {'paymentMethod': paymentMethod},
+    );
+  }
+
   static Future<Map<String, dynamic>> getWhatsAppBill(String orderId) async {
     final response = await _client.post<Map<String, dynamic>>(
       '/orders/$orderId/whatsapp-bill',

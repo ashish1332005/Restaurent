@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:socket_io_client/socket_io_client.dart' as io;
+import '../../../core/network/api_client.dart';
 import '../../../core/network/restaurant_api.dart';
 import '../../../core/storage/local_storage.dart';
 import '../../../core/theme/hospitality_theme.dart';
@@ -23,6 +25,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   String? activePosTableId;
   int _pendingOrdersCount = 0;
   Timer? _autoPollTimer;
+  io.Socket? _liveSocket;
   late final String role;
   late final String userName;
   late Future<List<List<Map<String, dynamic>>>> data;
@@ -60,6 +63,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       const Duration(seconds: 20),
       (_) => _pollIncomingOrders(),
     );
+    _connectLiveSocket();
     if ({
       'Admin',
       'Restaurant Admin',
@@ -75,7 +79,49 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   @override
   void dispose() {
     _autoPollTimer?.cancel();
+    _liveSocket?.dispose();
     super.dispose();
+  }
+
+  void _connectLiveSocket() {
+    final token = LocalStorage.getToken();
+    if (token == null || token.isEmpty) return;
+    final origin = ApiClient.baseUrl.replaceFirst(RegExp(r'/api/v1/?$'), '');
+    try {
+      _liveSocket?.dispose();
+      final socket = io.io(
+        origin,
+        io.OptionBuilder()
+            .setTransports(['websocket', 'polling'])
+            .setAuth({'token': token})
+            .enableReconnection()
+            .build(),
+      );
+      socket.onConnect((_) {
+        if (branchId != null && branchId!.isNotEmpty) {
+          socket.emit('joinBranch', branchId);
+        }
+      });
+      void onLiveEvent(String label) {
+        if (!mounted) return;
+        SystemSound.play(SystemSoundType.alert);
+        HapticFeedback.heavyImpact();
+        setState(() => data = _load());
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: const Color(0xFFD92D20),
+            behavior: SnackBarBehavior.floating,
+            content: Text(
+              label,
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
+        );
+      }
+      socket.on('newOrder', (_) => onLiveEvent('⚡ Live New Order Received!'));
+      socket.on('tableServiceRequested', (_) => onLiveEvent('🔔 Table Service Request!'));
+      _liveSocket = socket;
+    } catch (_) {}
   }
 
   Future<void> _pollIncomingOrders() async {
@@ -172,6 +218,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       branchId = value;
       data = _load();
     });
+    _liveSocket?.emit('joinBranch', value);
   }
 
   Widget _branchSelector() => Container(

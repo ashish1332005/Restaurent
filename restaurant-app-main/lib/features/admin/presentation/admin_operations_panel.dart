@@ -485,6 +485,13 @@ class AdminOperationsPanel extends StatelessWidget {
                           visualDensity: VisualDensity.compact,
                           icon: const Icon(Icons.replay_rounded, size: 17, color: Color(0xFFD92D20)),
                           onPressed: () => _refundOrderDialog(context, order),
+                        )
+                      else if (order['status'] != 'Cancelled')
+                        IconButton(
+                          tooltip: 'Split Bill',
+                          visualDensity: VisualDensity.compact,
+                          icon: const Icon(Icons.call_split_rounded, size: 17, color: Color(0xFF2563EB)),
+                          onPressed: () => _splitOrderDialog(context, order),
                         ),
                       PopupMenuButton<String>(
                         tooltip: 'Change Status',
@@ -4836,7 +4843,7 @@ class AdminOperationsPanel extends StatelessWidget {
                   Wrap(
                     spacing: 8,
                     runSpacing: 8,
-                    children: ['Cash', 'UPI', 'Card', 'Split'].map((m) {
+                    children: ['Cash', 'UPI', 'Card', 'Split', 'Credit'].map((m) {
                       final sel = method == m;
                       return ChoiceChip(
                         label: Text(m == 'Split' ? 'Part (Cash+UPI)' : m),
@@ -5927,6 +5934,150 @@ class AdminOperationsPanel extends StatelessWidget {
     } catch (e) {
       if (context.mounted) _message(context, RestaurantApi.messageFor(e));
     }
+  }
+
+  Future<void> _splitOrderDialog(
+    BuildContext context,
+    Map<String, dynamic> order,
+  ) async {
+    final oid = '${order['_id'] ?? ''}';
+    final items = (order['items'] as List? ?? const [])
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+    if (oid.isEmpty || items.isEmpty) return;
+    final splitQty = List<int>.filled(items.length, 0);
+    final guestCtrl = TextEditingController(
+      text: '${order['customerName'] ?? 'Guest'} (Split)',
+    );
+    bool saving = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (_, setD) {
+          final selectedCount = splitQty.fold<int>(0, (s, q) => s + q);
+          return AlertDialog(
+            title: const Text('Split Bill (Move Items to New Bill)'),
+            content: SizedBox(
+              width: 460,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(
+                    controller: guestCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'New Bill Guest Name',
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 260),
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: items.length,
+                      separatorBuilder: (_, __) => const Divider(height: 1),
+                      itemBuilder: (_, i) {
+                        final it = items[i];
+                        final maxQ = (it['quantity'] as num?)?.toInt() ?? 1;
+                        final name = it['itemName'] is String &&
+                                '${it['itemName']}'.isNotEmpty
+                            ? '${it['itemName']}'
+                            : (it['menuItem'] is Map
+                                  ? '${it['menuItem']['name'] ?? 'Item'}'
+                                  : 'Item');
+                        final price = (it['price'] as num?)?.toDouble() ?? 0;
+                        return ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(
+                            '$name (₹${price.toStringAsFixed(0)} × $maxQ)',
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                icon: const Icon(Icons.remove_circle_outline),
+                                onPressed: splitQty[i] > 0
+                                    ? () => setD(() => splitQty[i]--)
+                                    : null,
+                              ),
+                              Text(
+                                '${splitQty[i]}',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              IconButton(
+                                icon: const Icon(Icons.add_circle_outline),
+                                onPressed: splitQty[i] < maxQ
+                                    ? () => setD(() => splitQty[i]++)
+                                    : null,
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Cancel'),
+              ),
+              FilledButton.icon(
+                onPressed: saving || selectedCount == 0
+                    ? null
+                    : () async {
+                        setD(() => saving = true);
+                        try {
+                          final payload = <Map<String, dynamic>>[];
+                          for (int i = 0; i < splitQty.length; i++) {
+                            if (splitQty[i] > 0) {
+                              payload.add({
+                                'index': i,
+                                'quantity': splitQty[i],
+                              });
+                            }
+                          }
+                          await RestaurantApi.splitOrder(
+                            oid,
+                            items: payload,
+                            customerName: guestCtrl.text.trim(),
+                          );
+                          if (ctx.mounted) Navigator.pop(ctx);
+                          reload();
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('Bill split into 2 orders!'),
+                                behavior: SnackBarBehavior.floating,
+                              ),
+                            );
+                          }
+                        } catch (e) {
+                          setD(() => saving = false);
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(RestaurantApi.messageFor(e)),
+                              ),
+                            );
+                          }
+                        }
+                      },
+                icon: const Icon(Icons.call_split_rounded, size: 17),
+                label: Text('Split ($selectedCount items)'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
   }
 
   Future<void> _refundOrderDialog(

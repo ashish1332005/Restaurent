@@ -85,6 +85,7 @@ exports.getSummary = async (req, res, next) => {
         const totalExpenses = activeShift
             ? round2((activeShift.expenses || []).reduce((s, e) => s + Number(e.amount || 0), 0))
             : 0;
+        const netProfit = round2(liveSales.totalSales - totalExpenses);
         const openingCash = activeShift ? round2(activeShift.openingCash) : 0;
         const expectedClosingCash = round2(openingCash + liveSales.cashSales - totalExpenses);
 
@@ -92,6 +93,16 @@ exports.getSummary = async (req, res, next) => {
             CashShift.find({ branchId, status: 'Closed' }).sort({ closedAt: -1 }).limit(15).lean(),
             AuditLog.find({ branchId }).sort({ createdAt: -1 }).limit(40).lean()
         ]);
+
+        const zReportWhatsAppText = [
+            `📊 *Mehmaan OS — Live Shift Summary*`,
+            `Orders Paid: ${liveSales.totalOrders} | Cancelled: ${liveSales.cancelledOrders}`,
+            `Total Sales: ₹${liveSales.totalSales.toFixed(0)}`,
+            `Cash: ₹${liveSales.cashSales.toFixed(0)} | UPI: ₹${liveSales.upiSales.toFixed(0)} | Card: ₹${liveSales.cardSales.toFixed(0)}`,
+            `Expenses: ₹${totalExpenses.toFixed(0)}`,
+            `Net Profit (Sales - Expenses): ₹${netProfit.toFixed(0)}`,
+            `Expected Drawer Cash: ₹${expectedClosingCash.toFixed(0)}`
+        ].join('\n');
 
         res.status(200).json({
             success: true,
@@ -102,7 +113,9 @@ exports.getSummary = async (req, res, next) => {
                     openingCash,
                     ...liveSales,
                     totalExpenses,
-                    expectedClosingCash
+                    netProfit,
+                    expectedClosingCash,
+                    zReportWhatsAppText
                 },
                 recentShifts,
                 auditLogs
@@ -244,7 +257,20 @@ exports.closeShift = async (req, res, next) => {
             reason: `Z-Report closed | Expected ₹${expectedClosingCash.toFixed(0)} | Actual ₹${actualClosingCash.toFixed(0)} | Diff ${variance >= 0 ? '+' : ''}₹${variance.toFixed(0)}${notes ? ` | ${notes}` : ''}`
         });
 
-        res.status(200).json({ success: true, data: shift });
+        const netProfit = round2(liveSales.totalSales - totalExpenses);
+        const zReportWhatsAppText = [
+            `🌙 *Mehmaan OS — Day-End Z-Report*`,
+            `Closed by: ${shift.closedByName}`,
+            `Orders Paid: ${liveSales.totalOrders} | Cancelled: ${liveSales.cancelledOrders}`,
+            `Total Sales: ₹${liveSales.totalSales.toFixed(0)}`,
+            `Cash: ₹${liveSales.cashSales.toFixed(0)} | UPI: ₹${liveSales.upiSales.toFixed(0)} | Card: ₹${liveSales.cardSales.toFixed(0)}`,
+            `Expenses: ₹${totalExpenses.toFixed(0)}`,
+            `Net Profit: ₹${netProfit.toFixed(0)}`,
+            `Expected Cash: ₹${expectedClosingCash.toFixed(0)} | Actual: ₹${actualClosingCash.toFixed(0)}`,
+            `Variance: ${variance >= 0 ? '+' : ''}₹${variance.toFixed(0)}`
+        ].join('\n');
+
+        res.status(200).json({ success: true, data: shift, zReportWhatsAppText });
     } catch (error) {
         next(error);
     }

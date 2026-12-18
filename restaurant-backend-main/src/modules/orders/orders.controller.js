@@ -1,4 +1,4 @@
-const mongoose = require('mongoose');
+﻿const mongoose = require('mongoose');
 const Order = require('../../models/Order.model');
 const Table = require('../../models/Table.model');
 const MenuItem = require('../../models/MenuItem.model');
@@ -576,6 +576,165 @@ exports.getWhatsAppBill = async (req, res, next) => {
     } catch (error) { next(error); }
 };
 
+exports.splitOrder = async (req, res, next) => {
+    try {
+        const order = await Order.findById(req.params.id);
+        if (!order) return res.status(404).json({ success: false, message: 'Order not found' });
+        await assertBranchAccess(req.user, order.branchId);
+        if (order.paymentStatus === 'Paid' || order.status === 'Cancelled') {
+            return res.status(409).json({ success: false, message: 'Only unpaid active orders can be split' });
+        }
+        const splitItemsReq = Array.isArray(req.body.items) ? req.body.items : [];
+        if (!splitItemsReq.length) {
+            return res.status(400).json({ success: false, message: 'Select at least one item to split' });
+        }
+
+        const moveQtyByIndex = new Map();
+        for (const entry of splitItemsReq) {
+            const idx = Number.parseInt(entry.index, 10);
+            const qty = Math.max(0, Number.parseInt(entry.quantity, 10) || 0);
+            if (!Number.isInteger(idx) || idx < 0 || idx >= order.items.length || qty <= 0) continue;
+            moveQtyByIndex.set(idx, Math.min(qty, Number(order.items[idx].quantity || 0)));
+        }
+        if (!moveQtyByIndex.size) {
+            return res.status(400).json({ success: false, message: 'Invalid split quantities' });
+        }
+
+        const movedItems = [];
+        const remainingItems = [];
+        order.items.forEach((item, idx) => {
+            const plain = item.toObject ? item.toObject() : { ...item };
+            const moveQty = moveQtyByIndex.get(idx) || 0;
+            const origQty = Number(plain.quantity || 0);
+            if (moveQty > 0) {
+                movedItems.push({ ...plain, quantity: moveQty });
+            }
+            if (origQty - moveQty > 0) {
+                remainingItems.push({ ...plain, quantity: origQty - moveQty });
+            }
+        });
+
+        if (!movedItems.length || !remainingItems.length) {
+            return res.status(400).json({ success: false, message: 'Split must leave at least one item on both bills' });
+        }
+
+        const recalc = (items) => {
+            const subTotal = Math.round(items.reduce((s, it) => s + Number(it.price || 0) * Number(it.quantity || 0), 0) * 100) / 100;
+            const tax = Math.round(items.reduce((s, it) => s + (Number(it.price || 0) * Number(it.quantity || 0) * Number(it.taxRate || 0) / 100), 0) * 100) / 100;
+            const total = Math.round((subTotal + tax) * 100) / 100;
+            return { subTotal, tax, total };
+        };
+
+        const origTotals = recalc(remainingItems);
+        const newTotals = recalc(movedItems);
+
+        order.items = remainingItems;
+        order.subTotal = origTotals.subTotal;
+        order.tax = origTotals.tax;
+        order.discount = 0;
+        order.total = origTotals.total;
+        await order.save();
+
+        const newOrder = await Order.create({
+            restaurantId: order.restaurantId,
+            branchId: order.branchId,
+            tableId: order.tableId,
+            orderType: order.orderType,
+            orderSource: order.orderSource || 'POS',
+            customerName: String(req.body.customerName || `${order.customerName || 'Guest'} (Split)`).trim().slice(0, 80),
+            customerPhone: String(req.body.customerPhone || order.customerPhone || '').trim(),
+            items: movedItems,
+            subTotal: newTotals.subTotal,
+            tax: newTotals.tax,
+            discount: 0,
+            total: newTotals.total,
+            status: order.status,
+            paymentStatus: 'Unpaid',
+            kitchenNotes: order.kitchenNotes || ''
+        });
+
+        await AuditLog.create({
+            branchId: order.branchId,
+            actorId: req.user.id,
+            actorName: req.user.name || 'Staff',
+            actorRole: req.user.role?.name || '',
+            action: 'ORDER_SPLIT',
+            entityId: String(order._id),
+            amount: newTotals.total,
+            reason: `Split â‚¹${newTotals.total.toFixed(0)} into new order ${newOrder._id}`
+        }).catch(() => {});
+
+        res.status(201).json({ success: true, data: { originalOrder: order, splitOrder: newOrder } });
+    } catch (error) { next(error); }
+};
+
+exports.getKhataLedger = async (req, res, next) => {
+    try {
+        const branchId = getRequestedBranchId(req);
+        if (!branchId) return res.status(400).json({ success: false, message: 'branchId is required' });
+        await assertBranchAccess(req.user, branchId);
+
+        const invoices = await Invoice.find({ branchId, paymentMethod: 'Credit', status: 'Paid' })
+            .populate('orderId', 'customerName customerPhone total createdAt orderType tableId')
+            .sort({ createdAt: -1 })
+            .lean();
+
+        const grouped = new Map();
+        for (const inv of invoices) {
+            const ord = inv.orderId || {};
+            const phone = String(ord.customerPhone || 'unknown').trim();
+            const key = phone || String(inv._id);
+            const cur = grouped.get(key) || {
+                customerName: ord.customerName || 'Guest',
+                customerPhone: phone === 'unknown' ? '' : phone,
+                totalDue: 0,
+                invoices: []
+            };
+            cur.totalDue = Math.round((cur.totalDue + Number(inv.amount || 0)) * 100) / 100;
+            cur.invoices.push({
+                _id: inv._id,
+                invoiceNumber: inv.invoiceNumber || '',
+                amount: inv.amount,
+                createdAt: inv.createdAt,
+                orderId: ord._id || null
+            });
+            grouped.set(key, cur);
+        }
+
+        const ledger = [...grouped.values()].sort((a, b) => b.totalDue - a.totalDue);
+        const totalOutstanding = Math.round(ledger.reduce((s, r) => s + r.totalDue, 0) * 100) / 100;
+        res.status(200).json({ success: true, data: { totalOutstanding, count: invoices.length, ledger } });
+    } catch (error) { next(error); }
+};
+
+exports.settleKhataBill = async (req, res, next) => {
+    try {
+        const invoice = await Invoice.findById(req.params.invoiceId);
+        if (!invoice) return res.status(404).json({ success: false, message: 'Credit invoice not found' });
+        await assertBranchAccess(req.user, invoice.branchId);
+        if (invoice.paymentMethod !== 'Credit') {
+            return res.status(409).json({ success: false, message: 'This invoice is already settled' });
+        }
+        const method = ['Cash', 'UPI', 'Card'].includes(req.body.paymentMethod) ? req.body.paymentMethod : 'Cash';
+        invoice.paymentMethod = method;
+        invoice.transactionId = String(req.body.transactionId || `KHATA-SETTLED-${Date.now()}`).slice(0, 100);
+        await invoice.save();
+
+        await AuditLog.create({
+            branchId: invoice.branchId,
+            actorId: req.user.id,
+            actorName: req.user.name || 'Owner',
+            actorRole: req.user.role?.name || '',
+            action: 'KHATA_SETTLED',
+            entityId: String(invoice._id),
+            amount: Number(invoice.amount || 0),
+            reason: `Khata due settled via ${method}`
+        }).catch(() => {});
+
+        res.status(200).json({ success: true, data: invoice });
+    } catch (error) { next(error); }
+};
+
 exports.getDailyDigest = async (req, res, next) => {
     try {
         const branchId = getRequestedBranchId(req);
@@ -589,5 +748,3 @@ exports.getDailyDigest = async (req, res, next) => {
         res.status(200).json({ success: true, data: result });
     } catch (error) { next(error); }
 };
-
-
