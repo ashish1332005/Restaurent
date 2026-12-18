@@ -74,6 +74,67 @@
       gap: 12px;
     }
 
+    .brand-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .brand-logo {
+      width: 46px;
+      height: 46px;
+      border-radius: 12px;
+      object-fit: cover;
+      border: 1.5px solid rgba(255,255,255,0.22);
+      background: rgba(255,255,255,0.12);
+      flex-shrink: 0;
+      display: none;
+    }
+
+    /* Dynamic Header & Layout Themes Controlled by Restaurant Admin */
+    body.header-brand .hero-header {
+      background: linear-gradient(145deg, var(--primary) 0%, var(--primary-hover) 100%);
+    }
+    body.header-light .hero-header {
+      background: #FFFFFF;
+      color: var(--dark);
+      border-bottom: 1px solid var(--gray-200);
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+    }
+    body.header-light .brand-title { color: var(--dark); }
+    body.header-light .brand-subtitle { color: var(--gray-500); }
+    body.header-light .guest-field { background: var(--gray-100); border-color: var(--gray-200); }
+    body.header-light .guest-field input { color: var(--dark); }
+    body.header-light .lang-btn { background: var(--gray-100); color: var(--dark); border-color: var(--gray-200); }
+    body.header-light .brand-logo { border-color: var(--gray-200); }
+
+    body.layout-grid .menu-list {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    body.layout-grid .section-title { grid-column: 1 / -1; }
+    body.layout-grid .dish-card {
+      flex-direction: column-reverse;
+      margin-bottom: 0;
+      padding: 10px;
+      gap: 8px;
+    }
+    body.layout-grid .dish-media { width: 100%; }
+    body.layout-grid .dish-img { width: 100%; height: 112px; }
+    body.layout-grid .dish-desc { display: none; }
+    body.layout-grid .add-action-container { position: static; transform: none; margin-top: 8px; width: 100%; display: flex; justify-content: flex-end; }
+
+    body.layout-compact .dish-card { padding: 10px 14px; margin-bottom: 8px; align-items: center; }
+    body.layout-compact .dish-img { display: none !important; }
+    body.layout-compact .dish-desc { display: none; }
+    body.layout-compact .dish-media { width: auto; flex-shrink: 0; display: flex; align-items: center; }
+    body.layout-compact .add-action-container { position: static; transform: none; }
+    body.hide-images .dish-img { display: none !important; }
+    body.hide-images .add-action-container { position: static; transform: none; }
+    body.hide-images .dish-media { width: auto; display: flex; align-items: center; }
+
     .brand-title {
       font-family: 'Playfair Display', serif;
       font-size: 23px;
@@ -851,12 +912,15 @@
   <!-- Top Hero Header -->
   <header class="hero-header">
     <div class="hero-top">
-      <div>
-        <h1 class="brand-title" id="restaurantName">Royal Hotel & Restaurant</h1>
-        <div class="brand-subtitle">
-          <span>✨ Fine Dining</span>
-          <span>•</span>
-          <span id="branchName">Main Hall</span>
+      <div class="brand-row">
+        <img id="restaurantLogo" class="brand-logo" alt="Restaurant Logo" />
+        <div>
+          <h1 class="brand-title" id="restaurantName">Royal Hotel & Restaurant</h1>
+          <div class="brand-subtitle">
+            <span id="menuHeaderText">✨ Fine Dining</span>
+            <span>•</span>
+            <span id="branchName">Main Hall</span>
+          </div>
         </div>
       </div>
       <div style="text-align: right;">
@@ -1210,6 +1274,66 @@
       }
     ];
 
+    function darkenHex(hex, amount = 24) {
+      const m = String(hex || '').trim().match(/^#([0-9a-fA-F]{6})$/);
+      if (!m) return '#C2410C';
+      const n = parseInt(m[1], 16);
+      const r = Math.max(0, ((n >> 16) & 255) - amount);
+      const g = Math.max(0, ((n >> 8) & 255) - amount);
+      const b = Math.max(0, (n & 255) - amount);
+      return '#' + [r, g, b].map(v => v.toString(16).padStart(2, '0')).join('');
+    }
+
+    function resolveMediaUrl(raw) {
+      const val = String(raw || '').trim();
+      if (!val || val === 'no-logo.png') return '';
+      if (/^https?:\/\//i.test(val) || val.startsWith('data:')) return val;
+      const origin = API_BASE.replace(/\/api\/v1\/?$/, '');
+      return origin + (val.startsWith('/') ? val : '/' + val);
+    }
+
+    function applyRestaurantBranding(restaurant) {
+      if (!restaurant) return;
+      const branding = restaurant.menuBranding || {};
+      const root = document.documentElement;
+      const hex = /^#[0-9A-Fa-f]{6}$/;
+      if (hex.test(branding.primaryColor || '')) {
+        root.style.setProperty('--primary', branding.primaryColor);
+        root.style.setProperty('--primary-hover', darkenHex(branding.primaryColor, 26));
+      }
+      if (hex.test(branding.secondaryColor || '')) {
+        root.style.setProperty('--veg', branding.secondaryColor);
+      }
+      if (hex.test(branding.accentColor || '')) {
+        root.style.setProperty('--gold', branding.accentColor);
+      }
+      const headerTextEl = document.getElementById('menuHeaderText');
+      if (headerTextEl && branding.menuHeaderText) {
+        headerTextEl.innerText = branding.menuHeaderText;
+      }
+      const logoEl = document.getElementById('restaurantLogo');
+      const logoUrl = resolveMediaUrl(restaurant.logo);
+      if (logoEl) {
+        if (branding.showLogo !== false && logoUrl) {
+          logoEl.src = logoUrl;
+          logoEl.style.display = 'block';
+          logoEl.onerror = () => { logoEl.style.display = 'none'; };
+        } else {
+          logoEl.style.display = 'none';
+        }
+      }
+      document.body.classList.remove('header-dark', 'header-brand', 'header-light', 'layout-list', 'layout-grid', 'layout-compact', 'hide-images');
+      const hStyle = ['dark', 'brand', 'light'].includes(branding.headerStyle) ? branding.headerStyle : 'dark';
+      const mLayout = ['list', 'grid', 'compact'].includes(branding.menuLayout) ? branding.menuLayout : 'list';
+      document.body.classList.add('header-' + hStyle, 'layout-' + mLayout);
+      if (branding.showImages === false) {
+        document.body.classList.add('hide-images');
+      }
+      if (restaurant.name) {
+        document.title = restaurant.name + ' — Digital Menu';
+      }
+    }
+
     function useDefaultHotelMenu(reason) {
       document.getElementById('restaurantName').innerText = 'jay dhanop';
       document.getElementById('branchName').innerText = 'Fine Dining';
@@ -1287,6 +1411,7 @@
         document.getElementById('restaurantName').innerText = data.restaurant?.name || 'Restaurant';
         document.getElementById('branchName').innerText = data.branch?.name || 'Main Branch';
         document.getElementById('tableText').innerText = data.table?.name ? ('Table ' + data.table.name) : 'Table';
+        applyRestaurantBranding(data.restaurant);
 
         menuData = Array.isArray(data.menu) ? data.menu : [];
         extractCategories();
