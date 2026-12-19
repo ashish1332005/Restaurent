@@ -32,6 +32,9 @@ const errorHandler = (err, req, res, next) => {
     }
 
     if (!Number.isInteger(statusCode) || statusCode < 400 || statusCode > 599) statusCode = 500;
+    if (statusCode >= 500) {
+        console.error(`[API ${statusCode}] ${req.method} ${req.originalUrl}:`, err);
+    }
     if (statusCode >= 500 && process.env.NODE_ENV === 'production') message = 'Internal server error';
 
     res.status(statusCode).json({

@@ -1,6 +1,6 @@
 const Restaurant = require('../../models/Restaurant.model');
 const Branch = require('../../models/Branch.model');
-const { assertRestaurantAccess, isSuperAdmin } = require('../../utils/access-scope');
+const { assertRestaurantAccess, assertBranchAccess, isSuperAdmin } = require('../../utils/access-scope');
 
 exports.createRestaurant = async (req, res, next) => {
     try {
@@ -115,7 +115,7 @@ exports.updateRestaurantSettings = async (req, res, next) => {
                 menuHeaderText: String(branding.menuHeaderText ?? restaurant.menuBranding?.menuHeaderText ?? '').trim().slice(0, 120)
             };
         }
-        const updated = await Restaurant.findByIdAndUpdate(restaurant._id, updates, { new:true, runValidators:true });
+        const updated = await Restaurant.findByIdAndUpdate(restaurant._id, updates, { returnDocument:'after', runValidators:true });
         res.json({ success:true, data:updated });
     } catch(error){ next(error); }
 };
@@ -137,7 +137,7 @@ exports.updateBranchSettings = async (req, res, next) => {
         if (req.body.fssaiNumber !== undefined) updates.fssaiNumber = String(req.body.fssaiNumber || '').trim().slice(0, 40);
         if (req.body.invoiceHeader !== undefined) updates.invoiceHeader = String(req.body.invoiceHeader || '').trim().slice(0, 140);
         if (req.body.invoiceFooter !== undefined) updates.invoiceFooter = String(req.body.invoiceFooter || '').trim().slice(0, 200);
-        const updated = await Branch.findByIdAndUpdate(branch._id, updates, { new:true, runValidators:true });
+        const updated = await Branch.findByIdAndUpdate(branch._id, updates, { returnDocument:'after', runValidators:true });
         res.json({ success:true, data:updated });
     } catch(error){ next(error); }
 };
