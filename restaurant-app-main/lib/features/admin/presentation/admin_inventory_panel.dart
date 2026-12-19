@@ -1430,6 +1430,7 @@ class _AdminInventoryPanelState extends State<AdminInventoryPanel> {
                   .whereType<Map>()
                   .map((e) => Map<String, dynamic>.from(e))
                   .toList();
+              final warning = '${res['warning'] ?? ''}'.trim();
               setDlg(() {
                 parsing = false;
                 if (fetched.isNotEmpty) {
@@ -1437,10 +1438,10 @@ class _AdminInventoryPanelState extends State<AdminInventoryPanel> {
                     ..clear()
                     ..addAll(fetched);
                   statusNote =
-                      'Extracted ${fetched.length} item(s) via ${res['source'] ?? 'OCR'}! Review & click Import.';
+                      'Extracted ${fetched.length} item(s) via ${res['source'] ?? 'OCR'}! Review & click Import.${warning.isNotEmpty ? '\n$warning' : ''}';
                 } else {
                   statusNote =
-                      'Could not auto-detect items from image. Try Quick Paste or a clearer photo.';
+                      'Could not auto-detect items from image. Try Quick Paste or a clearer photo.${warning.isNotEmpty ? '\n$warning' : ''}';
                 }
               });
             } catch (e) {

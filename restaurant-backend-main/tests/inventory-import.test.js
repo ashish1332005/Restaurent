@@ -50,3 +50,34 @@ test('parseInventoryLines handles comma-separated quick typing', () => {
     assert.equal(items[3].quantity, 1.5);
     assert.equal(items[3].unit, 'kg');
 });
+
+test('parseInventoryLines handles handwritten Hindi digits, fractions, rate x qty, and OCR tabs', () => {
+    const messyBill = `
+        Sr No  Item Name  Qty  Amount
+        1. पनीर\t५ किलो\t१८००/-
+        2) Tomato 2.5kg x 40 = 100
+        Ginger 1/2 kg 80
+        Milk ½ L 32
+        Grand Total 2012
+        Net Amount 2012
+    `;
+    const items = parseInventoryLines(messyBill);
+    assert.equal(items.length, 4);
+    assert.equal(items[0].quantity, 5);
+    assert.equal(items[0].unit, 'kg');
+    assert.equal(items[0].unitPrice, 1800);
+
+    assert.equal(items[1].ingredientName, 'Tomato');
+    assert.equal(items[1].quantity, 2.5);
+    assert.equal(items[1].unit, 'kg');
+    assert.equal(items[1].unitPrice, 100);
+
+    assert.equal(items[2].ingredientName, 'Ginger');
+    assert.equal(items[2].quantity, 0.5);
+    assert.equal(items[2].unit, 'kg');
+    assert.equal(items[2].unitPrice, 80);
+
+    assert.equal(items[3].ingredientName, 'Milk');
+    assert.equal(items[3].quantity, 0.5);
+    assert.equal(items[3].unit, 'L');
+});

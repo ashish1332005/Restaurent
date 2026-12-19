@@ -195,61 +195,99 @@ exports.receivePurchaseOrder = async (req, res, next) => {
     } catch (error) { next(error); }
 };
 
+const normalizeHindiAndSymbols = (raw = '') => {
+    const devanagariDigits = { '०': '0', '१': '1', '२': '2', '३': '3', '४': '4', '५': '5', '६': '6', '७': '7', '८': '8', '९': '9' };
+    return String(raw || '')
+        .replace(/[०-९]/g, (d) => devanagariDigits[d] ?? d)
+        .replace(/(\d)\s*½/g, '$1.5')
+        .replace(/½/g, '0.5')
+        .replace(/(\d)\s*¼/g, '$1.25')
+        .replace(/¼/g, '0.25')
+        .replace(/(\d)\s*¾/g, '$1.75')
+        .replace(/¾/g, '0.75')
+        .replace(/[×✕]/g, 'x')
+        .replace(/(\d+)\s*\/\s*2\b/g, (_, n) => (Number(n) / 2).toString())
+        .replace(/(\d+)\s*\/\s*4\b/g, (_, n) => (Number(n) / 4).toString())
+        .replace(/किलो(?:ग्राम)?/g, 'kg')
+        .replace(/ग्राम/g, 'g')
+        .replace(/लीटर/g, 'L')
+        .replace(/दर्जन/g, 'dozen')
+        .replace(/पैकेट/g, 'pkt')
+        .replace(/नग|पीस/g, 'pcs')
+        .replace(/\/-/g, '');
+};
+
 const normalizeUnit = (raw = '') => {
     const u = String(raw || '').trim().toLowerCase();
-    if (['kg', 'kgs', 'kilo', 'kilogram', 'kilograms'].includes(u)) return 'kg';
-    if (['g', 'gm', 'gms', 'gram', 'grams'].includes(u)) return 'g';
-    if (['l', 'ltr', 'ltrs', 'liter', 'litre', 'liters', 'litres'].includes(u)) return 'L';
-    if (['ml', 'milliliter', 'millilitre'].includes(u)) return 'ml';
-    if (['pcs', 'pc', 'piece', 'pieces', 'nos', 'no', 'unit', 'units'].includes(u)) return 'pcs';
-    if (['pkt', 'pkts', 'pack', 'packs', 'packet', 'packets', 'bag', 'bags'].includes(u)) return 'pkt';
-    if (['box', 'boxes', 'tin', 'tins', 'bottle', 'bottles', 'btl', 'can', 'cans'].includes(u)) return u.replace(/es$|s$/, '') || 'box';
+    if (['kg', 'kgs', 'kilo', 'kilogram', 'kilograms', 'k.g', 'k.g.'].includes(u)) return 'kg';
+    if (['g', 'gm', 'gms', 'gram', 'grams', 'gr'].includes(u)) return 'g';
+    if (['l', 'ltr', 'ltrs', 'liter', 'litre', 'liters', 'litres', 'lt'].includes(u)) return 'L';
+    if (['ml', 'milliliter', 'millilitre', 'm.l'].includes(u)) return 'ml';
+    if (['pcs', 'pc', 'piece', 'pieces', 'nos', 'no', 'unit', 'units', 'nag'].includes(u)) return 'pcs';
+    if (['pkt', 'pkts', 'pack', 'packs', 'packet', 'packets', 'bag', 'bags', 'pouch'].includes(u)) return 'pkt';
+    if (['box', 'boxes', 'tin', 'tins', 'bottle', 'bottles', 'btl', 'can', 'cans', 'jar'].includes(u)) return u.replace(/es$|s$/, '') || 'box';
     if (['dozen', 'doz', 'dz'].includes(u)) return 'dozen';
     return 'kg';
 };
 
 const parseInventoryLines = (rawText = '') => {
-    const lines = String(rawText || '')
+    const normalized = normalizeHindiAndSymbols(rawText);
+    const lines = normalized
         .split(/\r?\n|,|;/)
-        .map((l) => l.trim().replace(/^(?:\d+[.)]|\*|-|•)\s+/, '').trim())
+        .map((l) => l.replace(/\t+/g, '  ').trim().replace(/^(?:sr\.?\s*)?(?:\d{1,3}[.)]|\*|-|•)\s*/i, '').trim())
         .filter((l) => l.length >= 2);
 
-    const ignorePattern = /^(total|sub\s*total|grand\s*total|gst|cgst|sgst|tax|invoice|bill\s*no|date|phone|mobile|address|thank|cash|upi|balance|discount|qty|item|rate|amount)/i;
-    const unitRegex = /(\d+(?:\.\d+)?)\s*(kgs?|kilos?|kilograms?|gms?|grams?|g|ltrs?|liters?|litres?|l|ml|pcs?|pieces?|nos?|pkts?|packs?|packets?|bags?|boxes?|tins?|bottles?|btl|cans?|dozens?|doz|dz)\b/i;
+    const ignorePattern = /^(total|sub\s*total|grand\s*total|net\s*amount|gst|gstin|cgst|sgst|igst|tax|invoice|bill\s*(?:no|number|date)?|memo|cash\s*memo|date|time|phone|mobile|mob|tel|address|thank|thanks|visit|cash|upi|balance|discount|round\s*off|signature|sign|sr\.?\s*no|s\.?\s*no|particulars|description|qty|quantity|item\s*name|item|rate|price|amount|hsn|sac)/i;
+    const unitRegex = /(\d+(?:\.\d+)?)\s*(kgs?|kilos?|kilograms?|k\.g\.?|gms?|grams?|gr|g|ltrs?|liters?|litres?|lt|l|ml|m\.l|pcs?|pieces?|nos?|nag|pkts?|packs?|packets?|bags?|pouch|boxes?|tins?|bottles?|btl|cans?|jar|dozens?|doz|dz)\b/i;
 
     const results = [];
     const seen = new Set();
 
     for (const line of lines) {
         if (ignorePattern.test(line)) continue;
+        if (/^\d{1,2}[-/]\d{1,2}[-/]\d{2,4}$/.test(line)) continue;
+
         let ingredientName = '';
         let quantity = 1;
         let unit = 'kg';
         let unitPrice = 0;
 
+        // Check for "Item 5kg x 360 = 1800" pattern
+        const mulMatch = line.match(/^(.*?)\s+(\d+(?:\.\d+)?)\s*(kgs?|gms?|g|ltrs?|l|ml|pcs?|pkts?|dozen|box|tin)?\s*(?:x|@)\s*(\d+(?:\.\d+)?)(?:\s*=\s*(\d+(?:\.\d+)?))?/i);
         const match = line.match(unitRegex);
-        if (match) {
+        if (mulMatch && mulMatch[1].trim().length >= 2) {
+            ingredientName = mulMatch[1].trim();
+            quantity = Number(mulMatch[2]) || 1;
+            unit = mulMatch[3] ? normalizeUnit(mulMatch[3]) : 'kg';
+            const rate = Number(mulMatch[4]) || 0;
+            const total = Number(mulMatch[5]) || 0;
+            unitPrice = total > 0 ? total : (rate * quantity);
+        } else if (match) {
             quantity = Number(match[1]) || 1;
             unit = normalizeUnit(match[2]);
-            const before = line.slice(0, match.index).replace(/[-:–]+$/, '').trim();
-            const after = line.slice(match.index + match[0].length).trim();
+            const before = line.slice(0, match.index).replace(/[-:–=|]+$/, '').trim();
+            const after = line.slice(match.index + match[0].length).replace(/^[-:–=|]+/, '').trim();
             ingredientName = before || after.replace(/(?:rs\.?|₹)\s*\d+(?:\.\d+)?/gi, '').trim();
-            const priceMatch = after.match(/(?:rs\.?|₹)?\s*(\d+(?:\.\d+)?)/i);
-            if (priceMatch) unitPrice = Number(priceMatch[1]) || 0;
+            // Pick last numeric value after unit as line total/price if multiple columns (Rate | Total) exist
+            const nums = [...after.matchAll(/(?:rs\.?|₹)?\s*(\d+(?:\.\d+)?)/gi)].map((m) => Number(m[1])).filter((n) => Number.isFinite(n) && n > 0);
+            if (nums.length) unitPrice = nums[nums.length - 1];
         } else {
-            // Fallback: "Paneer 5" or "Tomato - 10"
-            const simple = line.match(/^([a-zA-Z][a-zA-Z\s&/'-]{1,50}?)\s*[-:]?\s+(\d+(?:\.\d+)?)(?:\s+(?:rs\.?|₹)?(\d+(?:\.\d+)?))?$/);
+            // Fallback: "Paneer 5 1800" or "Tomato - 10"
+            const simple = line.match(/^([^\d\-:=]{2,50}?)\s*[-:=]?\s+(\d+(?:\.\d+)?)(?:\s+(?:rs\.?|₹)?(\d+(?:\.\d+)?))?(?:\s+(?:rs\.?|₹)?(\d+(?:\.\d+)?))?$/i);
             if (simple) {
                 ingredientName = simple[1].trim();
                 quantity = Number(simple[2]) || 1;
-                unitPrice = Number(simple[3]) || 0;
-            } else if (/^[a-zA-Z][a-zA-Z\s&/'-]{1,40}$/.test(line)) {
+                unitPrice = Number(simple[4] || simple[3] || 0);
+            } else if (/^[^\d]{2,40}$/.test(line)) {
                 ingredientName = line;
                 quantity = 1;
             }
         }
 
-        ingredientName = ingredientName.replace(/[^a-zA-Z0-9\s&/'()-]/g, '').replace(/\s+/g, ' ').trim();
+        ingredientName = ingredientName
+            .replace(/[^\p{L}\p{M}0-9\s&/'()-]/gu, '')
+            .replace(/\s+/g, ' ')
+            .trim();
         if (ingredientName.length < 2 || ignorePattern.test(ingredientName)) continue;
 
         const key = ingredientName.toLowerCase();
@@ -257,7 +295,7 @@ const parseInventoryLines = (rawText = '') => {
         seen.add(key);
 
         results.push({
-            ingredientName: ingredientName.replace(/\b\w/g, (ch) => ch.toUpperCase()),
+            ingredientName: ingredientName.replace(/\b[a-z]/g, (ch) => ch.toUpperCase()),
             quantity: round2(quantity),
             unit,
             unitPrice: round2(unitPrice),
@@ -269,6 +307,37 @@ const parseInventoryLines = (rawText = '') => {
 };
 
 exports.parseInventoryLines = parseInventoryLines;
+
+const HANDWRITTEN_BILL_PROMPT = `You are an expert OCR assistant for Indian restaurant supplier bills, including HANDWRITTEN (pen-written) mandi/kirana slips, faded thermal receipts, WhatsApp photos, and printed GST invoices.
+Carefully read EVERY line item even if handwriting is messy, tilted, in Hindi/Devanagari, or Hinglish.
+Convert Hindi item names and Devanagari numerals (०-९) into clean English names and standard digits.
+Examples:
+- "पनीर 5 किलो 1800" -> {"ingredientName":"Paneer","quantity":5,"unit":"kg","unitPrice":1800}
+- "टमाटर 2.5 kg x 40 = 100" -> {"ingredientName":"Tomato","quantity":2.5,"unit":"kg","unitPrice":100}
+- "1/2 kg अदरक 80" -> {"ingredientName":"Ginger","quantity":0.5,"unit":"kg","unitPrice":80}
+- "दूध 10 ltr 620" -> {"ingredientName":"Milk","quantity":10,"unit":"L","unitPrice":620}
+- "Butter 4 pkt 240" -> {"ingredientName":"Butter","quantity":4,"unit":"pkt","unitPrice":240}
+Rules:
+1. Return ONLY a valid JSON array of objects with keys: ingredientName (string), quantity (number), unit (one of: kg, g, L, ml, pcs, pkt, box, dozen, tin, bottle), unitPrice (number, total line amount in INR, 0 if not written).
+2. Ignore headers, shop name, phone numbers, dates, GST/CGST/SGST rows, totals, signatures, balances, and discounts.
+3. If quantity is missing, use 1. If a line has Rate and Amount columns, use the Amount as unitPrice.`;
+
+const callOcrSpace = async (dataUri, ocrKey, engine = '2') => {
+    const form = new URLSearchParams();
+    form.append('base64Image', dataUri);
+    form.append('language', 'eng');
+    form.append('isTable', 'true');
+    form.append('scale', 'true');
+    form.append('detectOrientation', 'true');
+    form.append('OCREngine', engine);
+    const ocrResp = await fetch('https://api.ocr.space/parse/image', {
+        method: 'POST',
+        headers: { apikey: ocrKey, 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: form.toString()
+    });
+    const ocrJson = await ocrResp.json();
+    return (ocrJson?.ParsedResults || []).map((r) => r.ParsedText || '').join('\n').trim();
+};
 
 exports.smartParseInventory = async (req, res, next) => {
     try {
@@ -287,62 +356,72 @@ exports.smartParseInventory = async (req, res, next) => {
 
         const cleanBase64 = imageBase64.replace(/^data:image\/[a-zA-Z0-9.+-]+;base64,/, '');
 
-        // 1. Prefer Gemini Vision if GEMINI_API_KEY is configured
+        // 1. Prefer Gemini Vision (best accuracy for handwritten pen-written & Hindi/English bills)
         if (process.env.GEMINI_API_KEY) {
-            try {
-                const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(process.env.GEMINI_API_KEY)}`;
-                const gemResp = await fetch(geminiUrl, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        contents: [{
-                            parts: [
-                                { text: 'Extract all restaurant raw materials / grocery items from this supplier bill image. Return ONLY valid JSON array: [{"ingredientName":"Paneer","quantity":5,"unit":"kg","unitPrice":1800}]. Use units from kg, g, L, ml, pcs, pkt, box, dozen. Ignore totals, taxes, store headers.' },
-                                { inline_data: { mime_type: mimeType, data: cleanBase64 } }
-                            ]
-                        }]
-                    })
-                });
-                const gemJson = await gemResp.json();
-                const rawOut = gemJson?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-                const jsonMatch = rawOut.match(/\[[\s\S]*\]/);
-                if (jsonMatch) {
-                    const parsed = JSON.parse(jsonMatch[0]);
-                    if (Array.isArray(parsed) && parsed.length) {
-                        const items = parsed
-                            .map((e) => ({
-                                ingredientName: String(e.ingredientName || '').trim().slice(0, 100),
-                                quantity: round2(Number(e.quantity || 1)),
-                                unit: normalizeUnit(e.unit || 'kg'),
-                                unitPrice: round2(Number(e.unitPrice || 0)),
-                                threshold: Math.max(2, Math.round(Number(e.quantity || 4) * 0.25))
-                            }))
-                            .filter((e) => e.ingredientName.length >= 2 && e.quantity > 0);
-                        if (items.length) {
-                            return res.status(200).json({ success: true, data: { source: 'gemini_vision', rawText: rawOut, items } });
+            const models = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash'];
+            for (const model of models) {
+                try {
+                    const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(process.env.GEMINI_API_KEY)}`;
+                    const gemResp = await fetch(geminiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            generationConfig: {
+                                temperature: 0,
+                                responseMimeType: 'application/json'
+                            },
+                            contents: [{
+                                parts: [
+                                    { text: HANDWRITTEN_BILL_PROMPT },
+                                    { inline_data: { mime_type: mimeType, data: cleanBase64 } }
+                                ]
+                            }]
+                        })
+                    });
+                    if (!gemResp.ok) continue;
+                    const gemJson = await gemResp.json();
+                    const rawOut = gemJson?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+                    const jsonMatch = rawOut.match(/\[[\s\S]*\]/);
+                    if (jsonMatch) {
+                        const parsed = JSON.parse(jsonMatch[0]);
+                        if (Array.isArray(parsed) && parsed.length) {
+                            const items = parsed
+                                .map((e) => ({
+                                    ingredientName: String(e.ingredientName || '').trim().slice(0, 100),
+                                    quantity: round2(Number(e.quantity || 1)),
+                                    unit: normalizeUnit(e.unit || 'kg'),
+                                    unitPrice: round2(Number(e.unitPrice || 0)),
+                                    threshold: normalizeUnit(e.unit || 'kg') === 'g' || normalizeUnit(e.unit || 'kg') === 'ml'
+                                        ? 500
+                                        : Math.max(2, Math.round(Number(e.quantity || 4) * 0.25))
+                                }))
+                                .filter((e) => e.ingredientName.length >= 2 && e.quantity > 0);
+                            if (items.length) {
+                                return res.status(200).json({
+                                    success: true,
+                                    data: { source: `gemini_vision:${model}`, rawText: rawOut, items }
+                                });
+                            }
                         }
                     }
+                } catch (_) {
+                    // Try next Gemini model
                 }
-            } catch (_) {
-                // Fall through to free OCR.space fallback
             }
         }
 
-        // 2. Free OCR.space fallback (works out-of-the-box without billing)
+        // 2. OCR.space fallback (tries Engine 2 for photos/handwriting, then Engine 1 for printed tables)
         const ocrKey = process.env.OCR_SPACE_API_KEY || 'helloworld';
-        const form = new URLSearchParams();
-        form.append('base64Image', `data:${mimeType};base64,${cleanBase64}`);
-        form.append('language', 'eng');
-        form.append('isTable', 'true');
-        form.append('OCREngine', '2');
-
-        const ocrResp = await fetch('https://api.ocr.space/parse/image', {
-            method: 'POST',
-            headers: { apikey: ocrKey, 'Content-Type': 'application/x-www-form-urlencoded' },
-            body: form.toString()
-        });
-        const ocrJson = await ocrResp.json();
-        const extractedText = (ocrJson?.ParsedResults || []).map((r) => r.ParsedText || '').join('\n').trim();
+        const dataUri = `data:${mimeType};base64,${cleanBase64}`;
+        let extractedText = '';
+        try {
+            extractedText = await callOcrSpace(dataUri, ocrKey, '2');
+            if (!extractedText) {
+                extractedText = await callOcrSpace(dataUri, ocrKey, '1');
+            }
+        } catch (_) {
+            extractedText = '';
+        }
         const items = parseInventoryLines(extractedText);
 
         res.status(200).json({
@@ -350,7 +429,10 @@ exports.smartParseInventory = async (req, res, next) => {
             data: {
                 source: 'ocr_space',
                 rawText: extractedText,
-                items
+                items,
+                warning: !process.env.GEMINI_API_KEY
+                    ? 'Tip: Handwritten bills work with highest accuracy when GEMINI_API_KEY is added in Render Environment.'
+                    : ''
             }
         });
     } catch (error) {
@@ -378,16 +460,21 @@ exports.bulkImportInventory = async (req, res, next) => {
             const quantity = round2(Number(entry.quantity || 0));
             const unit = normalizeUnit(entry.unit || 'kg');
             const threshold = Math.max(0, round2(Number(entry.threshold ?? 5)));
+            const unitPrice = Math.max(0, round2(Number(entry.unitPrice ?? 0)));
+            const costPerUnit = unitPrice > 0 && quantity > 0 ? round2(unitPrice / quantity) : 0;
             if (ingredientName.length < 2 || !Number.isFinite(quantity) || quantity <= 0) continue;
+
+            const setFields = { unit };
+            if (costPerUnit > 0) setFields.costPerUnit = costPerUnit;
 
             const inv = await Inventory.findOneAndUpdate(
                 { branchId, ingredientName },
                 {
                     $inc: { quantity },
-                    $set: { unit },
+                    $set: setFields,
                     $setOnInsert: { branchId, ingredientName, threshold }
                 },
-                { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }
+                { returnDocument: 'after', upsert: true, runValidators: true, setDefaultsOnInsert: true }
             );
             await InventoryMovement.create({
                 branchId,
