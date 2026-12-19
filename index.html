@@ -82,14 +82,30 @@
     }
 
     .brand-logo {
-      width: 46px;
-      height: 46px;
+      width: 48px;
+      height: 48px;
       border-radius: 12px;
       object-fit: cover;
       border: 1.5px solid rgba(255,255,255,0.22);
       background: rgba(255,255,255,0.12);
       flex-shrink: 0;
       display: none;
+    }
+
+    .brand-logo-fallback {
+      width: 48px;
+      height: 48px;
+      border-radius: 12px;
+      background: var(--primary);
+      color: #FFFFFF;
+      font-weight: 800;
+      font-size: 17px;
+      letter-spacing: 0.5px;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.14);
     }
 
     /* Dynamic Header & Layout Themes Controlled by Restaurant Admin */
@@ -121,10 +137,11 @@
       padding: 10px;
       gap: 8px;
     }
-    body.layout-grid .dish-media { width: 100%; }
-    body.layout-grid .dish-img { width: 100%; height: 112px; }
+    body.layout-grid .dish-media { width: 100%; display: flex; flex-direction: column; align-items: stretch; }
+    body.layout-grid .dish-img { width: 100%; height: 145px; }
     body.layout-grid .dish-desc { display: none; }
-    body.layout-grid .add-action-container { position: static; transform: none; margin-top: 8px; width: 100%; display: flex; justify-content: flex-end; }
+    body.layout-grid .add-action-container { position: static; transform: none; margin-top: 8px; width: auto; align-self: flex-end; }
+    body.layout-grid .btn-add { padding: 7px 18px; min-width: 96px; }
 
     body.layout-compact .dish-card { padding: 10px 14px; margin-bottom: 8px; align-items: center; }
     body.layout-compact .dish-img { display: none !important; }
@@ -914,6 +931,7 @@
     <div class="hero-top">
       <div class="brand-row">
         <img id="restaurantLogo" class="brand-logo" alt="Restaurant Logo" />
+        <div id="restaurantLogoFallback" class="brand-logo-fallback">R</div>
         <div>
           <h1 class="brand-title" id="restaurantName">Royal Hotel & Restaurant</h1>
           <div class="brand-subtitle">
@@ -1326,14 +1344,32 @@
         headerTextEl.innerText = branding.menuHeaderText;
       }
       const logoEl = document.getElementById('restaurantLogo');
+      const fallbackEl = document.getElementById('restaurantLogoFallback');
+      const restInitials = String(restaurant.name || 'R')
+        .trim()
+        .split(/\s+/)
+        .slice(0, 2)
+        .map(w => (w[0] || '').toUpperCase())
+        .join('') || 'R';
+      if (fallbackEl) {
+        fallbackEl.innerText = restInitials;
+      }
       const logoUrl = resolveMediaUrl(restaurant.logo);
       if (logoEl) {
-        if (branding.showLogo !== false && logoUrl) {
+        if (branding.showLogo === false) {
+          logoEl.style.display = 'none';
+          if (fallbackEl) fallbackEl.style.display = 'none';
+        } else if (logoUrl) {
           logoEl.src = logoUrl;
           logoEl.style.display = 'block';
-          logoEl.onerror = () => { logoEl.style.display = 'none'; };
+          if (fallbackEl) fallbackEl.style.display = 'none';
+          logoEl.onerror = () => {
+            logoEl.style.display = 'none';
+            if (fallbackEl) fallbackEl.style.display = 'flex';
+          };
         } else {
           logoEl.style.display = 'none';
+          if (fallbackEl) fallbackEl.style.display = 'flex';
         }
       }
       document.body.classList.remove('header-dark', 'header-brand', 'header-light', 'layout-list', 'layout-grid', 'layout-compact', 'hide-images');
