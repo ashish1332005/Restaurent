@@ -37522,11 +37522,12 @@ this.c=c},
 aWP:function aWP(a){this.a=a},
 aWQ:function aWQ(a){this.a=a},
 aWR:function aWR(){},
-aWS:function aWS(a,b,c,d){var _=this
+aWS:function aWS(a,b,c,d,e){var _=this
 _.a=a
 _.b=b
 _.c=c
-_.d=d},
+_.d=d
+_.e=e},
 aWT:function aWT(a,b){this.a=a
 this.b=b},
 aWV:function aWV(a,b,c,d){var _=this
@@ -131949,42 +131950,44 @@ j=o===0||k.b?l:new A.aWK(k,m.b,b,j,e)
 return A.cO(A.a([q,A.eq(B.a3u,A.k(k.b?"Importing...":"Import "+o+" Items",l,l,l,l,l,l,l),j,p)],f),h,l,l,B.aoM)},
 $S:13}
 A.aWW.prototype={
-$0(){var s=0,r=A.o(t.H),q,p=2,o=[],n=this,m,l,k,j,i,h,g,f,e,d,c,b,a,a0,a1
-var $async$$0=A.p(function(a2,a3){if(a2===1){o.push(a3)
-s=p}for(;;)switch(s){case 0:a=n.b
-a0=n.a
-a.$1(new A.aWP(a0))
+$0(){var s=0,r=A.o(t.H),q,p=2,o=[],n=this,m,l,k,j,i,h,g,f,e,d,c,b,a,a0,a1,a2
+var $async$$0=A.p(function(a3,a4){if(a3===1){o.push(a4)
+s=p}for(;;)switch(s){case 0:a0=n.b
+a1=n.a
+a0.$1(new A.aWP(a1))
 p=4
 s=7
 return A.h(A.aw7(null,B.a_w),$async$$0)
-case 7:m=a3
-if(m==null){a.$1(new A.aWQ(a0))
+case 7:m=a4
+if(m==null){a0.$1(new A.aWQ(a1))
 s=1
 break}s=8
 return A.h(m.mS(),$async$$0)
-case 8:l=a3
+case 8:l=a4
 k=B.jI.gxJ().bG(l)
 j=B.c.n(m.a,".")?B.b.gab(m.a.split(".")).toLowerCase():"jpg"
-if(J.d(j,"png"))e="image/png"
-else e=J.d(j,"webp")?"image/webp":"image/jpeg"
-i=e
+if(J.d(j,"png"))d="image/png"
+else d=J.d(j,"webp")?"image/webp":"image/jpeg"
+i=d
 s=9
 return A.h(A.a3q(k,i,null),$async$$0)
-case 9:h=a3
-d=t.g.a(J.q(h,"items"))
-if(d==null)d=B.a3
-d=J.cS(d,t.f)
-d=A.eh(d,new A.aWR(),d.$ti.i("w.E"),t.P)
-c=A.C(d,A.t(d).i("w.E"))
-g=c
-a.$1(new A.aWS(a0,g,n.c,h))
+case 9:h=a4
+c=t.g.a(J.q(h,"items"))
+if(c==null)c=B.a3
+c=J.cS(c,t.f)
+c=A.eh(c,new A.aWR(),c.$ti.i("w.E"),t.P)
+b=A.C(c,A.t(c).i("w.E"))
+g=b
+c=J.q(h,"warning")
+f=B.c.R(A.c(c==null?"":c))
+a0.$1(new A.aWS(a1,g,n.c,h,f))
 p=2
 s=6
 break
 case 4:p=3
-a1=o.pop()
-f=A.a0(a1)
-a.$1(new A.aWT(a0,f))
+a2=o.pop()
+e=A.a0(a2)
+a0.$1(new A.aWT(a1,e))
 s=6
 break
 case 3:s=2
@@ -132007,15 +132010,19 @@ A.aWR.prototype={
 $1(a){return A.bM(a,t.N,t.z)},
 $S:32}
 A.aWS.prototype={
-$0(){var s,r,q=this,p=q.a
-p.c=!1
-s=q.b
-if(s.length!==0){r=q.c
+$0(){var s,r,q,p=this,o=p.a
+o.c=!1
+s=p.b
+if(s.length!==0){r=p.c
 B.b.a0(r)
 B.b.I(r,s)
 s=s.length
-r=J.q(q.d,"source")
-p.d="Extracted "+s+" item(s) via "+A.c(r==null?"OCR":r)+"! Review & click Import."}else p.d="Could not auto-detect items from image. Try Quick Paste or a clearer photo."},
+r=J.q(p.d,"source")
+r=A.c(r==null?"OCR":r)
+q=p.e
+q=q.length!==0?"\n"+q:""
+o.d="Extracted "+s+" item(s) via "+r+"! Review & click Import."+q}else{s=p.e
+o.d="Could not auto-detect items from image. Try Quick Paste or a clearer photo."+(s.length!==0?"\n"+s:"")}},
 $S:0}
 A.aWT.prototype={
 $0(){var s=this.a
