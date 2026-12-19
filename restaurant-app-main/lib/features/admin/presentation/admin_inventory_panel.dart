@@ -1020,11 +1020,29 @@ class _AdminInventoryPanelState extends State<AdminInventoryPanel> {
                     ),
                   ),
                   PopupMenuButton<String>(
-                    onSelected: (type) => _adjust(item: i, type: type),
-                    itemBuilder: (_) =>
-                        ['Purchase', 'Usage', 'Wastage', 'Correction']
-                            .map((v) => PopupMenuItem(value: v, child: Text(v)))
-                            .toList(),
+                    onSelected: (type) {
+                      if (type == 'Delete') {
+                        _confirmDeleteInventoryItem(i);
+                      } else {
+                        _adjust(item: i, type: type);
+                      }
+                    },
+                    itemBuilder: (_) => [
+                      ...['Purchase', 'Usage', 'Wastage', 'Correction'].map(
+                        (v) => PopupMenuItem(value: v, child: Text(v)),
+                      ),
+                      const PopupMenuDivider(),
+                      const PopupMenuItem(
+                        value: 'Delete',
+                        child: Text(
+                          'Delete Item',
+                          style: TextStyle(
+                            color: Color(0xFFD92D20),
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -1089,6 +1107,40 @@ class _AdminInventoryPanelState extends State<AdminInventoryPanel> {
       style: TextStyle(color: color, fontWeight: FontWeight.w700),
     ),
   );
+  Future<void> _confirmDeleteInventoryItem(Map<String, dynamic> item) async {
+    final id = '${item['_id'] ?? ''}';
+    final name = '${item['ingredientName'] ?? 'this item'}';
+    if (id.isEmpty) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete Stock Item?'),
+        content: Text('Are you sure you want to delete "$name" from inventory?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFD92D20),
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await RestaurantApi.deleteInventoryItem(id);
+      await _load();
+      if (mounted) _message('Deleted "$name".');
+    } catch (e) {
+      if (mounted) _message(RestaurantApi.messageFor(e));
+    }
+  }
+
   Future<void> _adjust({Map<String, dynamic>? item, String? type}) async {
     final name = TextEditingController(
           text: item?['ingredientName']?.toString() ?? '',

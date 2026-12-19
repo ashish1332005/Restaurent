@@ -556,3 +556,13 @@ exports.deleteSupplier = async (req, res, next) => {
         res.status(200).json({ success: true, message: 'Supplier removed' });
     } catch (error) { next(error); }
 };
+
+exports.deleteInventoryItem = async (req, res, next) => {
+    try {
+        const item = await Inventory.findById(req.params.id);
+        if (!item) return res.status(404).json({ success: false, message: 'Inventory item not found' });
+        await assertBranchAccess(req.user, item.branchId);
+        await Inventory.findByIdAndDelete(item._id);
+        res.status(200).json({ success: true, message: 'Inventory item deleted' });
+    } catch (error) { next(error); }
+};

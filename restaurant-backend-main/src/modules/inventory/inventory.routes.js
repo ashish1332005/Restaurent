@@ -1,5 +1,5 @@
 const express = require('express');
-const { getInventory, updateStock, getMovements, getPurchaseOrders, createPurchaseOrder, receivePurchaseOrder, smartParseInventory, bulkImportInventory, getSuppliers, createSupplier, deleteSupplier } = require('./inventory.controller');
+const { getInventory, updateStock, deleteInventoryItem, getMovements, getPurchaseOrders, createPurchaseOrder, receivePurchaseOrder, smartParseInventory, bulkImportInventory, getSuppliers, createSupplier, deleteSupplier } = require('./inventory.controller');
 const { protect } = require('../../middlewares/auth.middleware');
 const { authorize } = require('../../middlewares/rbac.middleware');
 const { requireActiveSubscription } = require('../../middlewares/subscription.middleware');
@@ -25,6 +25,8 @@ router.post('/purchase-orders/:id/receive', receivePurchaseOrder);
 router.route('/')
     .get(getInventory)
     .patch(updateStock);
+
+router.delete('/:id', authorize('Super Admin', 'Restaurant Admin', 'Manager'), deleteInventoryItem);
 
 module.exports = router;
 

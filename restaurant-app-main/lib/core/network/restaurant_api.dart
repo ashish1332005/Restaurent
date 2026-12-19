@@ -329,6 +329,8 @@ class RestaurantApi {
 
   static Future<void> deleteSupplier(String id) async =>
       _client.delete<void>('/inventory/suppliers/$id');
+  static Future<void> deleteInventoryItem(String id) async =>
+      _client.delete<void>('/inventory/$id');
   static Future<void> deleteMenuItem(String id) async =>
       _client.delete<void>('/menu/items/$id');
 
