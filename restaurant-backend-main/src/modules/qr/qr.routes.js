@@ -201,7 +201,22 @@ router.post('/table/:tableCode/order', async (req, res, next) => {
       await tableSession.save();
       tableSession = null;
     }
-    if (tableSession && tableSession.customerPhone !== customerPhone) return res.status(409).json({ success: false, message: 'This table already has an active primary customer. Please contact them or a waiter.' });
+    if (tableSession && tableSession.customerPhone !== customerPhone) {
+      // Auto-release stale session if the table is marked Available or has no active unpaid orders
+      const hasOpenUnpaidOrder = await Order.exists({
+        tableId: table._id,
+        paymentStatus: 'Unpaid',
+        status: { $ne: 'Cancelled' },
+        createdAt: { $gte: new Date(now.getTime() - 18 * 60 * 60 * 1000) }
+      });
+      if (table.status === 'Available' || !hasOpenUnpaidOrder) {
+        tableSession.status = 'Completed';
+        await tableSession.save();
+        tableSession = null;
+      } else {
+        return res.status(409).json({ success: false, message: 'This table already has an active primary customer. Please contact them or a waiter.' });
+      }
+    }
 
     const suppliedSessionToken = String(req.get('x-table-session-token') || '').trim();
     let tableSessionToken = suppliedSessionToken || null;
