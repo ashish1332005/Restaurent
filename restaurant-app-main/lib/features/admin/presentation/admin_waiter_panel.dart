@@ -51,6 +51,12 @@ class _AdminWaiterPanelState extends State<AdminWaiterPanel> {
     super.dispose();
   }
 
+  bool _isRecent(dynamic rawCreatedAt) {
+    final dt = DateTime.tryParse('${rawCreatedAt ?? ''}')?.toLocal();
+    if (dt == null) return true;
+    return DateTime.now().difference(dt) <= const Duration(hours: 18);
+  }
+
   Future<void> _refresh() async {
     if (refreshing || widget.branchId == null) return;
     refreshing = true;
@@ -62,7 +68,9 @@ class _AdminWaiterPanelState extends State<AdminWaiterPanel> {
       ]);
       if (mounted)
         setState(() {
-          requests = values[0].where((r) => r['status'] != 'Resolved').toList();
+          requests = values[0]
+              .where((r) => r['status'] != 'Resolved' && _isRecent(r['createdAt']))
+              .toList();
           orders = values[1];
           tables = values[2];
           loading = false;
@@ -76,8 +84,12 @@ class _AdminWaiterPanelState extends State<AdminWaiterPanel> {
 
   @override
   Widget build(BuildContext context) {
-    final ready = orders.where((o) => o['status'] == 'Ready').toList();
-    final bills = orders.where((o) => o['status'] == 'Bill Requested').toList();
+    final ready = orders
+        .where((o) => o['status'] == 'Ready' && o['paymentStatus'] != 'Paid' && _isRecent(o['createdAt']))
+        .toList();
+    final bills = orders
+        .where((o) => o['status'] == 'Bill Requested' && o['paymentStatus'] != 'Paid' && _isRecent(o['createdAt']))
+        .toList();
     final cleaning = tables.where((t) => t['status'] == 'Cleaning').toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

@@ -652,8 +652,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           .where((order) => order['paymentStatus'] == 'Paid')
           .toList();
       final now = DateTime.now();
+      bool isRecentOrder(Map<String, dynamic> o) {
+        final dt = DateTime.tryParse('${o['createdAt'] ?? ''}')?.toLocal();
+        return dt != null && now.difference(dt) <= const Duration(hours: 18);
+      }
       final paid = allPaid.where((order) {
-        final createdAt = DateTime.tryParse('${order['createdAt'] ?? ''}');
+        final createdAt = DateTime.tryParse('${order['createdAt'] ?? ''}')?.toLocal();
         return createdAt != null &&
             createdAt.year == now.year &&
             createdAt.month == now.month &&
@@ -663,13 +667,22 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           .where(
             (order) =>
                 order['paymentStatus'] != 'Paid' &&
-                order['status'] != 'Cancelled',
+                order['status'] != 'Cancelled' &&
+                isRecentOrder(order),
           )
           .toList();
       final active = orders
-          .where((order) => !['Paid', 'Cancelled'].contains(order['status']))
+          .where((order) =>
+              !['Paid', 'Cancelled'].contains(order['status']) &&
+              order['paymentStatus'] != 'Paid' &&
+              isRecentOrder(order))
           .length;
-      final ready = orders.where((order) => order['status'] == 'Ready').length;
+      final ready = orders
+          .where((order) =>
+              order['status'] == 'Ready' &&
+              order['paymentStatus'] != 'Paid' &&
+              isRecentOrder(order))
+          .length;
       final occupied = tables
           .where((table) => table['status'] == 'Occupied')
           .length;

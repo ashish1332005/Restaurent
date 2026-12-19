@@ -27,8 +27,13 @@ class _AdminKitchenPanelState extends State<AdminKitchenPanel> {
   final busy = <String>{};
   bool refreshing = false;
   bool soundAlerts = true;
+  bool showOlder = false;
   Set<String> _knownIds = {};
   static const active = {'Pending', 'Accepted', 'Preparing', 'Ready'};
+  static const _maxLiveAge = Duration(hours: 18);
+
+  bool _isRecent(Map<String, dynamic> o) =>
+      DateTime.now().difference(_created(o)) <= _maxLiveAge;
 
   @override
   void initState() {
@@ -57,7 +62,10 @@ class _AdminKitchenPanelState extends State<AdminKitchenPanel> {
   }
 
   List<Map<String, dynamic>> _active(List<Map<String, dynamic>> source) {
-    final result = source.where((o) => active.contains(o['status'])).toList();
+    final result = source
+        .where((o) =>
+            active.contains(o['status']) && o['paymentStatus'] != 'Paid')
+        .toList();
     result.sort((a, b) => _created(a).compareTo(_created(b)));
     return result;
   }
@@ -130,7 +138,10 @@ class _AdminKitchenPanelState extends State<AdminKitchenPanel> {
 
   @override
   Widget build(BuildContext context) {
-    final visibleOrders = orders.where(_matchesStation).toList();
+    final staleCount = orders.where((o) => !_isRecent(o)).length;
+    final visibleOrders = orders
+        .where((o) => (showOlder || _isRecent(o)) && _matchesStation(o))
+        .toList();
     final pending = visibleOrders.where((o) => o['status'] == 'Pending').length;
     final cooking = visibleOrders.where((o) => o['status'] == 'Preparing').length;
     final ready = visibleOrders.where((o) => o['status'] == 'Ready').length;
@@ -150,6 +161,17 @@ class _AdminKitchenPanelState extends State<AdminKitchenPanel> {
                 ),
               ),
             ),
+            if (staleCount > 0) ...[
+              FilterChip(
+                label: Text(
+                  showOlder ? 'Showing Older ($staleCount)' : 'Show Older ($staleCount)',
+                  style: const TextStyle(fontSize: 12),
+                ),
+                selected: showOlder,
+                onSelected: (v) => setState(() => showOlder = v),
+              ),
+              const SizedBox(width: 8),
+            ],
             FilterChip(
               avatar: Icon(
                 soundAlerts
@@ -428,10 +450,10 @@ class _AdminKitchenPanelState extends State<AdminKitchenPanel> {
                               ),
                         label: Text(
                           next == 'Preparing'
-                              ? '👨‍🍳 Start Cooking'
+                              ? 'Start Cooking'
                               : next == 'Ready'
-                              ? '🍲 Mark Ready (Notify Waiter)'
-                              : '🍽️ Mark Served',
+                              ? 'Mark Ready'
+                              : 'Mark Served',
                           style: const TextStyle(fontWeight: FontWeight.w800),
                         ),
                       ),

@@ -1491,11 +1491,15 @@
       const catsMap = new Map();
       menuData.forEach(item => {
         if (item.categoryId && item.categoryId.name) {
-          catsMap.set(item.categoryId._id, {
-            id: item.categoryId._id,
-            name: item.categoryId.name,
-            nameHi: item.categoryId.nameHi || item.categoryId.name
-          });
+          const cleanName = String(item.categoryId.name).trim();
+          const key = cleanName.toLowerCase();
+          if (!catsMap.has(key)) {
+            catsMap.set(key, {
+              id: item.categoryId._id,
+              name: cleanName,
+              nameHi: (item.categoryId.nameHi || cleanName).trim()
+            });
+          }
         }
       });
       categories = Array.from(catsMap.values());
@@ -1505,7 +1509,7 @@
         const chip = document.createElement('div');
         chip.className = 'category-chip';
         chip.innerText = isHindi ? cat.nameHi : cat.name;
-        chip.onclick = () => selectCategory(cat.id, chip);
+        chip.onclick = () => selectCategory(cat.name.trim().toLowerCase(), chip);
         bar.appendChild(chip);
       });
     }
@@ -1516,7 +1520,7 @@
 
       const filtered = menuData.filter(item => {
         if (isVegOnly && item.isVeg === false) return false;
-        if (selectedCategory !== 'all' && item.categoryId?._id !== selectedCategory) return false;
+        if (selectedCategory !== 'all' && String(item.categoryId?.name || '').trim().toLowerCase() !== selectedCategory) return false;
         if (search) {
           const matchName = (item.name || '').toLowerCase().includes(search);
           const matchHi = (item.nameHi || '').toLowerCase().includes(search);
