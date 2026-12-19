@@ -27,6 +27,8 @@ exports.serveMedia = async (req, res, next) => {
         const file = await MediaFile.findById(req.params.id).lean();
         if (!file) return res.status(404).json({ success: false, message: 'Image not found' });
         res.set('Content-Type', file.mimeType);
+        res.set('Cross-Origin-Resource-Policy', 'cross-origin');
+        res.set('Access-Control-Allow-Origin', '*');
         res.set('Cache-Control', 'public, max-age=31536000, immutable');
         res.send(Buffer.isBuffer(file.data) ? file.data : Buffer.from(file.data.buffer || file.data));
     } catch (error) {

@@ -27,7 +27,8 @@ const corsOptions = {
 
 // Security Middlewares
 app.use(helmet({
-    contentSecurityPolicy: false
+    contentSecurityPolicy: false,
+    crossOriginResourcePolicy: { policy: 'cross-origin' }
 }));
 app.use(cors(corsOptions));
 // Express 5 exposes req.query as a getter, so mutating sanitizers crash while
