@@ -57,8 +57,9 @@ jobs:
           mkdir -p ../gh-pages-dir/app
           cp -r restaurant-app-main/build/web/* ../gh-pages-dir/app/
           cp index.html ../gh-pages-dir/index.html
+          cp demo.html ../gh-pages-dir/demo.html
           cp 404.html ../gh-pages-dir/404.html
           cd ../gh-pages-dir
-          git add app index.html 404.html
+          git add app index.html demo.html 404.html
           git commit -m "feat(web-desktop): deploy desktop PWA and latest customer QR menu" || exit 0
           git push "https://x-access-token:${GITHUB_TOKEN}@github.com/${{ github.repository }}.git" HEAD:gh-pages
