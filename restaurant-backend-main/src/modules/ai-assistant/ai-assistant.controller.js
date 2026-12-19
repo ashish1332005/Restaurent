@@ -6,6 +6,7 @@ const AuditLog = require('../../models/AuditLog.model');
 const CashShift = require('../../models/CashShift.model');
 const { assertBranchAccess } = require('../../utils/access-scope');
 const { getBranchIntelligence } = require('../../services/intelligence.service');
+const { parseAiAction, executeAiAction } = require('../../services/ai-copilot.service');
 
 const round2 = (v) => Math.round(Number(v || 0) * 100) / 100;
 const getBranchId = (req) => req.body?.branchId || req.query?.branchId || req.user.branchId;
@@ -173,12 +174,36 @@ exports.askAssistant = async (req, res, next) => {
         let answer = '';
         let highlights = [];
         const suggestions = [
+            'Paneer 5 kg add karo',
+            'WELCOME20 coupon banao 20% off',
+            'Low stock ka PO banao',
+            'Purane orders clear karo',
             'Mera Restaurant Health Score kya hai?',
-            'Kaunse dish ka food cost zyada / loss hai?',
-            'Aaj kitna Cash vs UPI aaya?',
-            'Kaunse items low stock hain?',
-            'Staff cancels aur voids dikhao'
+            'Kaunse dish ka food cost zyada / loss hai?'
         ];
+
+        // 0. Check if user is asking Mehmaan AI Copilot to EXECUTE a real app action!
+        const parsedAction = parseAiAction(question);
+        if (parsedAction) {
+            const actionResult = await executeAiAction(parsedAction, {
+                branchId,
+                user: req.user,
+                forecast
+            });
+            if (actionResult) {
+                return res.status(200).json({
+                    success: true,
+                    data: {
+                        question,
+                        answer: actionResult.answer,
+                        highlights: actionResult.highlights || [],
+                        executed: Boolean(actionResult.executed),
+                        actionType: actionResult.actionType || parsedAction.type,
+                        suggestions
+                    }
+                });
+            }
+        }
 
         if (/(health|score|rating|overall|kaisa chal)/.test(q)) {
             const hs = intel.healthScore;
@@ -266,13 +291,50 @@ exports.askAssistant = async (req, res, next) => {
             ];
         } else {
             const star = topDishes[0];
-            answer = `Mehmaan AI Business Briefing (${periodLabel}):\n• Total Sales: ₹${totalSales} across ${paidOrders.length} paid orders (Avg ₹${avgBill})\n• Payment Split: Cash ₹${pay.Cash} | UPI ₹${pay.UPI} | Card ₹${pay.Card}\n• Top Dish: ${star ? `${star.name} (₹${star.revenue}, ${star.qty}x)` : 'N/A'}\n• Stock Alerts: ${forecast.criticalCount} Critical, ${forecast.lowCount} Low\n• Cancelled Orders: ${cancelledOrders.length} | Petty Expenses: ₹${pettyExpenses}`;
+            answer = `Mehmaan AI Business Briefing (${periodLabel}):\n• Total Sales: ₹${totalSales} across ${paidOrders.length} paid orders (Avg ₹${avgBill})\n• Payment Split: Cash ₹${pay.Cash} | UPI ₹${pay.UPI} | Card ₹${pay.Card}\n• Top Dish: ${star ? `${star.name} (₹${star.revenue}, ${star.qty}x)` : 'N/A'}\n• Health Score: ${intel.healthScore.total}/100 (${intel.healthScore.grade})\n• Stock Alerts: ${forecast.criticalCount} Critical, ${forecast.lowCount} Low\n• Cancelled Orders: ${cancelledOrders.length} | Petty Expenses: ₹${pettyExpenses}\n\n💡 Tip: Aap mujhe direct kaam bhi bol sakte hain — jaise "Paneer 5 kg add karo", "WELCOME20 coupon banao 20% off", "Butter Naan price 50 karo", ya "Purane orders clear karo"!`;
             highlights = [
                 { label: 'Total Sales', value: `₹${totalSales}` },
-                { label: 'Top Dish', value: star ? star.name : 'N/A' },
+                { label: 'Health Score', value: `${intel.healthScore.total}/100` },
                 { label: 'Critical Stock', value: `${forecast.criticalCount}` },
                 { label: 'Cancelled', value: `${cancelledOrders.length}` }
             ];
+            // Optional Gemini Flash conversational answer using real live KPIs
+            if (process.env.GEMINI_API_KEY && question.length >= 6) {
+                try {
+                    const contextJson = JSON.stringify({
+                        period: periodLabel,
+                        totalSales,
+                        paidOrders: paidOrders.length,
+                        avgBill,
+                        payments: pay,
+                        pettyExpenses,
+                        cancelledOrders: cancelledOrders.length,
+                        healthScore: intel.healthScore,
+                        topDishes: topDishes.slice(0, 5),
+                        lowStockCount: forecast.criticalCount + forecast.lowCount
+                    });
+                    const gemResp = await fetch(
+                        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(process.env.GEMINI_API_KEY)}`,
+                        {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                generationConfig: { temperature: 0.2 },
+                                contents: [{
+                                    parts: [{
+                                        text: `You are Mehmaan AI, a crisp Hinglish restaurant copilot. Answer the owner's question ONLY using this live branch data: ${contextJson}. Give 1 short actionable recommendation.\nQuestion: ${question}`
+                                    }]
+                                }]
+                            })
+                        }
+                    );
+                    if (gemResp.ok) {
+                        const gemJson = await gemResp.json();
+                        const aiText = gemJson?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+                        if (aiText) answer = aiText;
+                    }
+                } catch (_) {}
+            }
         }
 
         res.status(200).json({

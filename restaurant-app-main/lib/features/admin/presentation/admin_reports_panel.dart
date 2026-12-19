@@ -126,6 +126,7 @@ class _AdminReportsPanelState extends State<AdminReportsPanel> {
           aiMessages.add({
             'role': 'ai',
             'text': '${res['answer'] ?? 'No answer available.'}',
+            'executed': res['executed'] == true,
             'highlights': (res['highlights'] as List? ?? const [])
                 .whereType<Map>()
                 .toList(),
@@ -299,11 +300,13 @@ class _AdminReportsPanelState extends State<AdminReportsPanel> {
 
   Widget _askAiView() {
     const prompts = [
-      'Is month sabse zyada profit kis dish se hua?',
+      'Paneer 5 kg add karo',
+      'WELCOME20 coupon banao 20% off',
+      'Low stock ka PO banao',
+      'Purane orders clear karo',
+      'Mera Restaurant Health Score kya hai?',
       'Aaj kitna Cash vs UPI aaya?',
-      'Kaunse items low stock hain?',
-      'Kitne orders cancel hue aur discount kitna gaya?',
-      'Peak rush hour aur top customers kaun hain?',
+      'Kaunse dish ka food cost zyada hai?',
     ];
     return Container(
       padding: const EdgeInsets.all(18),
@@ -331,14 +334,14 @@ class _AdminReportsPanelState extends State<AdminReportsPanel> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Ask Mehmaan AI · Business Assistant',
+                      'Ask Mehmaan AI 3.0 · Action Copilot',
                       style: TextStyle(
                         fontSize: 16.5,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
                     Text(
-                      'Ask anything in English or Hinglish about sales, top dishes, low stock, cancellations, or VIP guests.',
+                      'Ask questions OR give direct commands: add/delete stock, create coupons, change dish prices, toggle items, add tables, create POs, or clear stale orders!',
                       style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
                     ),
                   ],
@@ -416,6 +419,30 @@ class _AdminReportsPanelState extends State<AdminReportsPanel> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
+                              if (!isUser && m['executed'] == true) ...[
+                                Container(
+                                  margin: const EdgeInsets.only(bottom: 6),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFECFDF5),
+                                    borderRadius: BorderRadius.circular(20),
+                                    border: Border.all(
+                                      color: const Color(0xFFA7F3D0),
+                                    ),
+                                  ),
+                                  child: const Text(
+                                    '⚡ Action Executed Live',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w800,
+                                      color: Color(0xFF047857),
+                                    ),
+                                  ),
+                                ),
+                              ],
                               Text(
                                 '${m['text'] ?? ''}',
                                 style: TextStyle(
