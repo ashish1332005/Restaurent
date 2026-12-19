@@ -147,6 +147,25 @@ class _AdminReportsPanelState extends State<AdminReportsPanel> {
     }
   }
 
+  Map<String, dynamic> intelData = {};
+  bool intelLoading = false;
+
+  Future<void> _loadIntelligence() async {
+    if (widget.branchId == null || intelLoading) return;
+    setState(() => intelLoading = true);
+    try {
+      final res = await RestaurantApi.getHealthAndCosting(
+        branchId: widget.branchId,
+        days: days,
+      );
+      if (mounted) setState(() => intelData = res);
+    } catch (e) {
+      if (mounted) _message(RestaurantApi.messageFor(e));
+    } finally {
+      if (mounted) setState(() => intelLoading = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final best = (menu['bestSelling'] as List? ?? const [])
@@ -231,6 +250,7 @@ class _AdminReportsPanelState extends State<AdminReportsPanel> {
                 ]
               : [
                   _tabPill(0, Icons.bar_chart_rounded, 'Executive Dashboard'),
+                  _tabPill(6, Icons.monitor_heart_outlined, 'Health & Food Cost'),
                   _tabPill(5, Icons.auto_awesome_rounded, 'Ask Mehmaan AI'),
                   _tabPill(3, Icons.table_chart_outlined, 'Categorized Reports'),
                   _tabPill(4, Icons.people_alt_outlined, 'CRM & Customers'),
@@ -260,6 +280,8 @@ class _AdminReportsPanelState extends State<AdminReportsPanel> {
           _crmDashboardView()
         else if (activeTab == 5)
           _askAiView()
+        else if (activeTab == 6)
+          _healthAndCostingView()
         else
           _executiveDashboardView(best, low),
       ],
@@ -1561,6 +1583,333 @@ class _AdminReportsPanelState extends State<AdminReportsPanel> {
     } finally {
       if (mounted) setState(() => cashBusy = false);
     }
+  }
+
+  Widget _healthAndCostingView() {
+    if (intelData.isEmpty && !intelLoading) {
+      Future.microtask(_loadIntelligence);
+    }
+    if (intelLoading) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(40),
+          child: CircularProgressIndicator(),
+        ),
+      );
+    }
+    final hs = intelData['healthScore'] is Map
+        ? Map<String, dynamic>.from(intelData['healthScore'] as Map)
+        : <String, dynamic>{};
+    final score = (hs['total'] as num?)?.toInt() ?? 0;
+    final grade = '${hs['grade'] ?? 'Loading'}';
+    final pillars = (hs['pillars'] as List? ?? const [])
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+    final alerts = (intelData['smartAlerts'] as List? ?? const [])
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+    final dishes = (intelData['foodCosting'] as List? ?? const [])
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+    final staffRows = (intelData['staffIntelligence'] as List? ?? const [])
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+
+    final scoreColor = score >= 85
+        ? const Color(0xFF059669)
+        : score >= 70
+        ? const Color(0xFF2563EB)
+        : score >= 50
+        ? const Color(0xFFD97706)
+        : const Color(0xFFD92D20);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          padding: const EdgeInsets.all(18),
+          decoration: _box(),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 68,
+                    height: 68,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: scoreColor.withValues(alpha: 0.12),
+                      shape: BoxShape.circle,
+                      border: Border.all(color: scoreColor, width: 3),
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          '$score',
+                          style: TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.w900,
+                            color: scoreColor,
+                          ),
+                        ),
+                        const Text(
+                          '/100',
+                          style: TextStyle(
+                            fontSize: 9.5,
+                            color: Color(0xFF64748B),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Restaurant Health Score · $grade',
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF0F172A),
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Live score from food cost, stock readiness, order accuracy & repeat guests (last ${intelData['lookbackDays'] ?? days}d).',
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            color: Color(0xFF64748B),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton.outlined(
+                    tooltip: 'Recalculate',
+                    onPressed: _loadIntelligence,
+                    icon: const Icon(Icons.refresh_rounded, size: 18),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Wrap(
+                spacing: 12,
+                runSpacing: 12,
+                children: pillars.map((p) {
+                  final val = (p['score'] as num?)?.toDouble() ?? 0;
+                  final max = (p['max'] as num?)?.toDouble() ?? 25;
+                  return SizedBox(
+                    width: 220,
+                    child: Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  '${p['label']}',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              Text(
+                                '${val.toInt()}/${max.toInt()}',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          LinearProgressIndicator(
+                            value: max > 0 ? (val / max).clamp(0.0, 1.0) : 0,
+                            minHeight: 6,
+                            borderRadius: BorderRadius.circular(4),
+                            backgroundColor: const Color(0xFFE2E8F0),
+                            color: scoreColor,
+                          ),
+                          const SizedBox(height: 5),
+                          Text(
+                            '${p['metric'] ?? ''}',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: Color(0xFF64748B),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+            ],
+          ),
+        ),
+        if (alerts.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: _box(),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Smart Actionable Recommendations',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5),
+                ),
+                const SizedBox(height: 8),
+                ...alerts.map((a) {
+                  final lvl = '${a['level'] ?? 'info'}';
+                  final c = lvl == 'danger'
+                      ? const Color(0xFFD92D20)
+                      : lvl == 'warning'
+                      ? const Color(0xFFD97706)
+                      : lvl == 'success'
+                      ? const Color(0xFF059669)
+                      : const Color(0xFF2563EB);
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(Icons.lightbulb_outline_rounded, size: 17, color: c),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            '${a['title']}: ${a['action']}',
+                            style: const TextStyle(fontSize: 12.5),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }),
+              ],
+            ),
+          ),
+        ],
+        const SizedBox(height: 14),
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: _box(),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Real-Time Dish Food Cost & Profit Engine${intelData['avgFoodCostPct'] != null ? ' (Avg ${intelData['avgFoodCostPct']}%)' : ''}',
+                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+              ),
+              const SizedBox(height: 8),
+              if (dishes.isEmpty)
+                const Text(
+                  'No menu dishes found. Add dishes and link recipes to calculate live profit.',
+                  style: TextStyle(color: Color(0xFF64748B)),
+                )
+              else
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: DataTable(
+                    headingRowHeight: 38,
+                    dataRowMinHeight: 38,
+                    columns: const [
+                      DataColumn(label: Text('Dish')),
+                      DataColumn(label: Text('Sell ₹'), numeric: true),
+                      DataColumn(label: Text('Cost ₹'), numeric: true),
+                      DataColumn(label: Text('Profit ₹'), numeric: true),
+                      DataColumn(label: Text('Cost %'), numeric: true),
+                      DataColumn(label: Text('Sold'), numeric: true),
+                      DataColumn(label: Text('Status')),
+                    ],
+                    rows: dishes.take(25).map((d) {
+                      final st = '${d['status'] ?? 'No Recipe'}';
+                      final sc = st == 'Healthy'
+                          ? const Color(0xFF059669)
+                          : st == 'High Cost'
+                          ? const Color(0xFFD92D20)
+                          : st == 'Watch'
+                          ? const Color(0xFFD97706)
+                          : const Color(0xFF64748B);
+                      return DataRow(
+                        cells: [
+                          DataCell(Text('${d['name'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w600))),
+                          DataCell(Text('₹${_money(d['sellingPrice'])}')),
+                          DataCell(Text('₹${_money(d['foodCost'])}')),
+                          DataCell(Text('₹${_money(d['grossMargin'])}')),
+                          DataCell(Text(d['foodCostPct'] == null ? '—' : '${d['foodCostPct']}%')),
+                          DataCell(Text('${d['unitsSold'] ?? 0}')),
+                          DataCell(
+                            Text(
+                              st,
+                              style: TextStyle(
+                                color: sc,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ),
+                        ],
+                      );
+                    }).toList(),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        if (staffRows.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: _box(),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Staff Activity & Voids Summary',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+                ),
+                const SizedBox(height: 8),
+                ...staffRows.map(
+                  (s) => ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    leading: const CircleAvatar(
+                      radius: 15,
+                      child: Icon(Icons.person_outline, size: 16),
+                    ),
+                    title: Text(
+                      '${s['name']}',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    subtitle: Text(
+                      '${s['actions']} actions · ${s['cancels']} cancels (₹${_money(s['cancelAmount'])}) · ${s['refunds']} refunds',
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
   }
 
   Widget _cashRegisterView() {

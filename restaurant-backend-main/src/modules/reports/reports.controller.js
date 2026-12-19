@@ -391,3 +391,17 @@ exports.getExecutiveDashboard = async (req, res, next) => {
         next(error);
     }
 };
+
+exports.getHealthAndCosting = async (req, res, next) => {
+    try {
+        const branchId = req.query.branchId || req.user.branchId;
+        if (!branchId) return res.status(400).json({ success: false, message: 'branchId is required' });
+        await assertBranchAccess(req.user, branchId);
+        const days = Math.min(90, Math.max(1, Number(req.query.days || 30)));
+        const { getBranchIntelligence } = require('../../services/intelligence.service');
+        const data = await getBranchIntelligence(branchId, days);
+        res.status(200).json({ success: true, data });
+    } catch (error) {
+        next(error);
+    }
+};

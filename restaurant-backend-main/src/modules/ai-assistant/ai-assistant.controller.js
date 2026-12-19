@@ -5,6 +5,7 @@ const InventoryMovement = require('../../models/InventoryMovement.model');
 const AuditLog = require('../../models/AuditLog.model');
 const CashShift = require('../../models/CashShift.model');
 const { assertBranchAccess } = require('../../utils/access-scope');
+const { getBranchIntelligence } = require('../../services/intelligence.service');
 
 const round2 = (v) => Math.round(Number(v || 0) * 100) / 100;
 const getBranchId = (req) => req.body?.branchId || req.query?.branchId || req.user.branchId;
@@ -101,13 +102,14 @@ exports.askAssistant = async (req, res, next) => {
             : new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
         const periodLabel = days === 1 ? 'aaj (Today)' : `pichle ${days} dino me`;
 
-        const [orders, forecast, auditLogs, shifts] = await Promise.all([
+        const [orders, forecast, auditLogs, shifts, intel] = await Promise.all([
             Order.find({ branchId, createdAt: { $gte: start } })
                 .populate('items.menuItem', 'name')
                 .lean(),
             buildInventoryForecast(branchId),
             AuditLog.find({ branchId, createdAt: { $gte: start } }).sort({ createdAt: -1 }).limit(30).lean(),
-            CashShift.find({ branchId, openedAt: { $gte: start } }).select('expenses').lean()
+            CashShift.find({ branchId, openedAt: { $gte: start } }).select('expenses').lean(),
+            getBranchIntelligence(branchId, days)
         ]);
 
         const paidOrders = orders.filter((o) => o.paymentStatus === 'Paid');
@@ -171,14 +173,42 @@ exports.askAssistant = async (req, res, next) => {
         let answer = '';
         let highlights = [];
         const suggestions = [
-            'Is month sabse zyada profit kis dish se hua?',
+            'Mera Restaurant Health Score kya hai?',
+            'Kaunse dish ka food cost zyada / loss hai?',
             'Aaj kitna Cash vs UPI aaya?',
             'Kaunse items low stock hain?',
-            'Kitne orders cancel hue aur discount kitna gaya?',
-            'Peak rush hour aur top customers kaun hain?'
+            'Staff cancels aur voids dikhao'
         ];
 
-        if (/(low|slow|kam|worst).*(dish|item|sell|bik)/.test(q)) {
+        if (/(health|score|rating|overall|kaisa chal)/.test(q)) {
+            const hs = intel.healthScore;
+            answer = `Restaurant Health Score: ${hs.total}/100 (${hs.grade})\n` +
+                hs.pillars.map((p) => `• ${p.label}: ${p.score}/${p.max} (${p.metric})`).join('\n') +
+                (intel.smartAlerts.length ? `\n\nActionable Next Step:\n• ${intel.smartAlerts[0].title} — ${intel.smartAlerts[0].action}` : '');
+            highlights = hs.pillars.map((p) => ({ label: p.label, value: `${p.score}/${p.max}` }));
+        } else if (/(cost|margin|loss|nuksan|expensive|recipe)/.test(q)) {
+            const costed = intel.foodCosting.filter((d) => d.foodCostPct !== null && d.foodCost > 0);
+            const risky = costed.filter((d) => d.status === 'High Cost' || d.status === 'Watch').slice(0, 5);
+            answer = costed.length
+                ? `Real-Time Food Cost Engine (Avg Food Cost: ${intel.avgFoodCostPct}%):\n` +
+                  (risky.length
+                      ? risky.map((d) => `• ${d.name}: Sell ₹${d.sellingPrice} | Cost ₹${d.foodCost} (${d.foodCostPct}%) | Profit ₹${d.grossMargin}`).join('\n') +
+                        '\n\nAction: High-cost dishes ka selling price +₹20–₹30 badhayein ya portion standardize karein.'
+                      : 'Badhai ho! Saari recipe-linked dishes healthy margin (≤35% food cost) me hain.')
+                : 'Abhi recipes ke saath ingredient cost (`costPerUnit`) link nahi hai. Inventory → Recipe Management aur Smart Import se cost add karein.';
+            highlights = [
+                { label: 'Avg Food Cost', value: intel.avgFoodCostPct !== null ? `${intel.avgFoodCostPct}%` : 'N/A' },
+                { label: 'High Cost Dishes', value: `${costed.filter((d) => d.status === 'High Cost').length}` },
+                { label: 'Costed Dishes', value: `${costed.length}` }
+            ];
+        } else if (/(staff|waiter|cashier|team|employee)/.test(q)) {
+            const list = intel.staffIntelligence.slice(0, 5);
+            answer = list.length
+                ? `${periodLabel} Staff Activity & Void Summary:\n` +
+                  list.map((s, i) => `${i + 1}. ${s.name} — ${s.actions} actions | ${s.cancels} cancels (₹${s.cancelAmount}) | ${s.refunds} refunds`).join('\n')
+                : `${periodLabel} staff audit log abhi empty hai.`;
+            highlights = list.slice(0, 3).map((s) => ({ label: s.name, value: `${s.actions} acts · ${s.cancels} voids` }));
+        } else if (/(low|slow|kam|worst).*(dish|item|sell|bik)/.test(q)) {
             const list = lowDishes.slice(0, 5);
             answer = list.length
                 ? `${periodLabel} sabse kam bikne wali dishes:\n` + list.map((d, i) => `${i + 1}. ${d.name} — ${d.qty} qty (₹${d.revenue})`).join('\n') + '\n\nTip: In dishes par combo offer ya QR menu me featured badge lagayein.'

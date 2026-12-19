@@ -1,5 +1,5 @@
 const express = require('express');
-const { getSalesOverview, getMenuPerformance, getCustomerInsights, getCustomerProfiles, getExecutiveDashboard } = require('./reports.controller');
+const { getSalesOverview, getMenuPerformance, getCustomerInsights, getCustomerProfiles, getExecutiveDashboard, getHealthAndCosting } = require('./reports.controller');
 const { protect } = require('../../middlewares/auth.middleware');
 const { authorize, requirePermission } = require('../../middlewares/rbac.middleware');
 const { requireActiveSubscription } = require('../../middlewares/subscription.middleware');
@@ -12,6 +12,7 @@ router.use(authorize('Super Admin', 'Restaurant Admin', 'Manager'));
 router.use(requirePermission('canViewReports', true));
 
 router.get('/executive-dashboard', getExecutiveDashboard);
+router.get('/health-and-costing', getHealthAndCosting);
 router.get('/sales', getSalesOverview);
 router.get('/menu-performance', getMenuPerformance);
 router.get('/customers', getCustomerInsights);
