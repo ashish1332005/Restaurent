@@ -24,24 +24,41 @@ const normalizeUnit = (raw = '') => {
     return 'kg';
 };
 
+const normalizeHinglish = (raw = '') => String(raw || '')
+    .toLowerCase()
+    .replace(/\b(krdo|kr\s*do|krde|kr\s*de|kardo|kar\s*do|kro|karo|krna|karna|kijye|kijiye|plz|pls|please|bhai|yaar|zara|jara|me|mein|ko|ka|ki|ke)\b/g, ' ')
+    .replace(/\b(daal|dal|daalo|dalo|jodo|jod|badhao|badha|plus|restock|kharida|kharid|purchase|buy)\b/g, ' add ')
+    .replace(/\b(ghatao|ghata|nikalo|nikal|km|kam|minus|used|use|waste|wastage|kharab)\b/g, ' minus ')
+    .replace(/\b(dlt|del|hatao|hata|htao|remove)\b/g, ' delete ')
+    .replace(/\b(bnado|bna\s*do|bnao|bna|banado|bana\s*do|banao|bana|create|make|new)\b/g, ' create ')
+    .replace(/\b(rate|daam|kimat|price)\b/g, ' price ')
+    .replace(/\b(bnd|band|hide|off|unavailable|out\s*of\s*stock|close)\b/g, ' off ')
+    .replace(/\b(chlu|chalu|available|show|enable|open|active)\b/g, ' on ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
 const parseAiAction = (rawQuestion = '') => {
     const text = String(rawQuestion || '').trim();
-    const q = text.toLowerCase();
     if (text.length < 4) return null;
+    const rawLower = text.toLowerCase();
+    const q = normalizeHinglish(text);
 
     // 1. Clear stale unpaid orders (>18h old)
-    if (/(puran|old|stale|atke|abandoned).*(order|kot).*(clear|clean|hata|cancel|delete|band)|((clear|clean|cancel)\s+(puran|old|stale)\s+order)/.test(q)) {
+    if (/(puran|old|stale|atke|abandoned).*(order|kot).*(clear|clean|delete|cancel|off)|((clear|clean|cancel|delete)\s+(puran|old|stale)\s+order)/.test(q)) {
         return { type: 'clear_stale_orders' };
     }
 
     // 2. Auto-create Purchase Order for low stock items
-    if (/(low\s*stock|khatam|critical|reorder).*(po|purchase\s*order|order\s*banao|list\s*banao)|((po|purchase\s*order)\s*(banao|create|generate))/.test(q)) {
+    if (/(low\s*stock|khatam|critical|reorder).*\b(po|purchase\s*order|create)\b|(\b(po|purchase\s*order)\b.*(create|add))/.test(q)) {
         return { type: 'create_low_stock_po' };
     }
 
-    // 3. Create Coupon: "WELCOME20 coupon banao 20% off" or "create coupon SAVE50 flat 50"
-    if (/coupon|offer|promo/.test(q) && /(banao|create|add|new|start|launch)/.test(q)) {
-        const codeMatch = text.match(/\b([A-Z0-9_-]{3,20})\b/g)?.find((w) => !/^(CREATE|COUPON|OFFER|PROMO|FLAT|OFF|ADD|NEW|BANAO|START|LAUNCH|MIN|ORDER|FOR|RS|INR)$/i.test(w));
+    // 3. Create Coupon in ANY word order: "WELCOME20 coupon banao 20% off" / "20% coupon WELCOME20 bna do"
+    if (/coupon|offer|promo/.test(q) && /create|add|start|launch/.test(q)) {
+        const codeMatch = text.match(/\b([A-Za-z0-9_-]{3,20})\b/g)?.find((w) => {
+            if (!/\d/.test(w) && w !== w.toUpperCase()) return false;
+            return !/^(CREATE|COUPON|OFFER|PROMO|FLAT|OFF|ADD|NEW|BANAO|BNA|BNADO|KRO|KARO|KRDO|START|LAUNCH|MIN|ORDER|FOR|RS|INR|WITH|AND|ON)$/i.test(w);
+        });
         const pctMatch = text.match(/(\d{1,3})\s*%/);
         const flatMatch = text.match(/(?:flat|rs\.?|₹)\s*(\d{1,5})/i) || text.match(/(\d{1,5})\s*(?:rs\.?|₹|flat|off)/i);
         if (codeMatch && (pctMatch || flatMatch)) {
@@ -58,68 +75,89 @@ const parseAiAction = (rawQuestion = '') => {
         }
     }
 
-    // 4. Add Table: "Table 15 add karo 6 seat"
-    const tableMatch = text.match(/table\s+([a-z0-9-]+)\s+(?:add|banao|create|jodo)(?:\s+karo)?(?:.*?(\d{1,2})\s*(?:seat|seater|chair|person))?/i)
-        || text.match(/(?:add|create|banao)\s+table\s+([a-z0-9-]+)(?:.*?(\d{1,2})\s*(?:seat|seater|chair|person))?/i);
-    if (tableMatch) {
+    // 4. Add Table in ANY word order: "Table 15 add karo 6 seat" / "6 seater table 15 banao"
+    const tableNum = q.match(/table\s*([a-z0-9-]+)/i);
+    if (tableNum && /\b(add|create)\b/.test(q)) {
+        const capMatch = q.match(/(\d{1,2})\s*(?:seat|seater|chair|person|log)/i);
         return {
             type: 'table_create',
-            name: `Table ${tableMatch[1].replace(/^table\s*/i, '')}`.trim(),
-            capacity: Math.max(1, Math.min(20, Number(tableMatch[2] || 4)))
+            name: `Table ${tableNum[1].toUpperCase()}`,
+            capacity: Math.max(1, Math.min(20, Number(capMatch ? capMatch[1] : 4)))
         };
     }
 
-    // 5. Update Menu Item Price: "Butter Naan price 50 karo" or "Paneer Tikka rate 280 set karo"
-    const priceMatch = text.match(/^(.+?)\s+(?:ka\s+)?(?:price|rate|cost|daam)\s*(?:rs\.?|₹)?\s*(\d+(?:\.\d+)?)\s*(?:karo|set|update|kar\s*do|rakh\s*do)?$/i);
-    if (priceMatch && priceMatch[1].trim().length >= 2) {
-        return {
-            type: 'menu_price',
-            dishName: priceMatch[1].replace(/^(?:menu\s+me\s+|change\s+|set\s+|update\s+)/i, '').trim(),
-            price: round2(Number(priceMatch[2]))
-        };
+    // 5. Update Menu Item Price in ANY word order: "Butter Naan price 55 kro" / "55 price butter naan"
+    if (/\bprice\b/.test(q)) {
+        const numMatch = q.match(/(?:rs\.?|₹)?\s*(\d+(?:\.\d+)?)/);
+        if (numMatch) {
+            const dish = q
+                .replace(/(?:rs\.?|₹)?\s*\d+(?:\.\d+)?/, ' ')
+                .replace(/\b(price|set|update|change|menu|dish|karo|rakh)\b/g, ' ')
+                .replace(/\s+/g, ' ')
+                .trim();
+            if (dish.length >= 2) {
+                return {
+                    type: 'menu_price',
+                    dishName: dish.replace(/\b\w/g, (c) => c.toUpperCase()),
+                    price: round2(Number(numMatch[1]))
+                };
+            }
+        }
     }
 
-    // 6. Toggle Dish Availability: "Gulab Jamun band karo" / "Butter Naan available karo" / "Paneer Tikka out of stock karo"
-    const offMatch = text.match(/^(.+?)\s+(?:ko\s+)?(?:band|hide|off|unavailable|out\s*of\s*stock|khatam)\s*(?:karo|kar\s*do|mark\s*karo)?$/i);
-    if (offMatch && !/(order|table|stock|shift|coupon)/i.test(offMatch[1]) && offMatch[1].trim().length >= 2) {
-        return {
-            type: 'menu_toggle',
-            dishName: offMatch[1].replace(/^(?:menu\s+me\s+|dish\s+)/i, '').trim(),
-            isAvailable: false
-        };
-    }
-    const onMatch = text.match(/^(.+?)\s+(?:ko\s+)?(?:chalu|on|available|show|enable|active)\s*(?:karo|kar\s*do|mark\s*karo)?$/i);
-    if (onMatch && !/(order|table|stock|shift|coupon|sound)/i.test(onMatch[1]) && onMatch[1].trim().length >= 2) {
-        return {
-            type: 'menu_toggle',
-            dishName: onMatch[1].replace(/^(?:menu\s+me\s+|dish\s+)/i, '').trim(),
-            isAvailable: true
-        };
-    }
-
-    // 7. Delete Inventory Item: "Bhilwara stock delete karo"
-    const delInvMatch = text.match(/^(?:delete|remove|hatao)\s+(?:stock\s+|inventory\s+)?([a-zA-Z0-9\s&'-]{2,40})$/i)
-        || text.match(/^([a-zA-Z0-9\s&'-]{2,40}?)\s+(?:stock|inventory|item)\s+(?:delete|remove|hatao)(?:\s+karo|\s+kar\s*do)?$/i);
-    if (delInvMatch && delInvMatch[1].trim().length >= 2 && !/(order|table|coupon)/i.test(delInvMatch[1])) {
-        return {
-            type: 'inventory_delete',
-            ingredientName: delInvMatch[1].trim()
-        };
-    }
-
-    // 8. Add / Deduct Inventory Stock: "Paneer 10 kg add karo" or "Sugar 2 kg wastage/kam karo"
-    const invMatch = text.match(/^(?:add\s+|stock\s+)?([a-zA-Z][a-zA-Z\s&'-]{1,35}?)\s+(\d+(?:\.\d+)?)\s*(kgs?|gms?|g|ltrs?|l|ml|pcs?|pkts?|dozen)\b(?:\s+(?:stock\s+me\s+|inventory\s+me\s+)?(add|daal|dalo|jodo|plus|restock|buy|purchase|kam|minus|use|used|wastage|waste|ghatao)(?:\s+karo|\s+kar\s*do)?)?/i);
-    if (invMatch && (invMatch[4] || /^(?:add|stock)\s+/i.test(text))) {
-        const isMinus = /^(kam|minus|use|used|wastage|waste|ghatao)$/i.test(invMatch[4] || '');
-        const qty = round2(Number(invMatch[2]));
-        if (qty > 0) {
+    // 6. Toggle Dish Availability: "Gulab Jamun band kro" / "off gulab jamun" / "butter naan on krdo"
+    if (/\b(off|on)\b/.test(q) && !/(order|table|stock|shift|coupon|sound|battery|light|wifi|price|%|flat)/.test(q)) {
+        const isOn = /\bon\b/.test(q);
+        const dish = q
+            .replace(/\b(off|on|menu|dish|mark|karo|kro|khatam)\b/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim();
+        if (dish.length >= 2) {
             return {
-                type: 'inventory_adjust',
-                ingredientName: invMatch[1].trim().replace(/\b\w/g, (c) => c.toUpperCase()),
-                quantityDelta: isMinus ? -qty : qty,
-                unit: normalizeUnit(invMatch[3]),
-                movementType: isMinus ? (/(wast)/i.test(invMatch[4] || '') ? 'Wastage' : 'Usage') : 'Purchase'
+                type: 'menu_toggle',
+                dishName: dish.replace(/\b\w/g, (c) => c.toUpperCase()),
+                isAvailable: isOn
             };
+        }
+    }
+
+    // 7. Delete Inventory Item: "Bhilwara stock delete kro" / "delete bhilwara"
+    if (/\bdelete\b/.test(q) && !/(order|table|coupon)/.test(q)) {
+        const item = q
+            .replace(/\b(delete|stock|inventory|item|se|from)\b/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim();
+        if (item.length >= 2) {
+            return {
+                type: 'inventory_delete',
+                ingredientName: item.replace(/\b\w/g, (c) => c.toUpperCase())
+            };
+        }
+    }
+
+    // 8. Order-independent Inventory Add/Deduct:
+    // Works for: "paneer add kro 9kg", "9kg paneer add", "add 5 kg paneer", "sugar 2 kg waste ho gaya"
+    if (/\b(add|minus)\b/.test(q) && !/(table|coupon|order|offer|promo|price|%)/.test(q)) {
+        const qtyUnit = q.match(/(\d+(?:\.\d+)?)\s*(kgs?|kilos?|kilograms?|gms?|grams?|g|ltrs?|liters?|litres?|l|ml|pcs?|pieces?|nos?|pkts?|packs?|packets?|dozens?|doz)\b/i);
+        if (qtyUnit) {
+            const isMinus = /\bminus\b/.test(q);
+            const qty = round2(Number(qtyUnit[1]));
+            const cleanedName = q
+                .replace(qtyUnit[0], ' ')
+                .replace(/\b(add|minus|stock|inventory|item|ho|gaya|gayi|diya|dijiye|kardo|save|update|in|to)\b/g, ' ')
+                .replace(/[^a-z0-9\s&'-]/g, ' ')
+                .replace(/\s+/g, ' ')
+                .trim();
+            if (qty > 0 && cleanedName.length >= 2) {
+                const isWaste = /(waste|wastage|kharab)/.test(rawLower);
+                return {
+                    type: 'inventory_adjust',
+                    ingredientName: cleanedName.replace(/\b\w/g, (c) => c.toUpperCase()),
+                    quantityDelta: isMinus ? -qty : qty,
+                    unit: normalizeUnit(qtyUnit[2]),
+                    movementType: isMinus ? (isWaste ? 'Wastage' : 'Usage') : 'Purchase'
+                };
+            }
         }
     }
 

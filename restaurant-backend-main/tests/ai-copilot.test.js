@@ -60,3 +60,43 @@ test('parseAiAction detects real Hinglish/English app automation commands accura
     assert.equal(parseAiAction('Aaj kitna cash vs UPI aaya?'), null);
     assert.equal(parseAiAction('Mera Restaurant Health Score kya hai?'), null);
 });
+
+test('parseAiAction handles casual Hinglish spellings and ANY word order', () => {
+    assert.deepEqual(parseAiAction('paneer add kro 9kg'), {
+        type: 'inventory_adjust',
+        ingredientName: 'Paneer',
+        quantityDelta: 9,
+        unit: 'kg',
+        movementType: 'Purchase'
+    });
+
+    assert.deepEqual(parseAiAction('add 5.5 ltr milk plz'), {
+        type: 'inventory_adjust',
+        ingredientName: 'Milk',
+        quantityDelta: 5.5,
+        unit: 'L',
+        movementType: 'Purchase'
+    });
+
+    assert.deepEqual(parseAiAction('bhai 2 kg sugar waste ho gaya'), {
+        type: 'inventory_adjust',
+        ingredientName: 'Sugar',
+        quantityDelta: -2,
+        unit: 'kg',
+        movementType: 'Wastage'
+    });
+
+    assert.deepEqual(parseAiAction('butter naan ka rate 50 krdo'), {
+        type: 'menu_price',
+        dishName: 'Butter Naan',
+        price: 50
+    });
+
+    assert.deepEqual(parseAiAction('20% off coupon DIWALI20 bna do'), {
+        type: 'coupon_create',
+        code: 'DIWALI20',
+        discountType: 'percentage',
+        discountValue: 20,
+        minOrder: 0
+    });
+});
