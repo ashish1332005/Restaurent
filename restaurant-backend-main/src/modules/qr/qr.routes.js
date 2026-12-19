@@ -210,7 +210,8 @@ router.post('/table/:tableCode/order', async (req, res, next) => {
         createdAt: { $gte: new Date(now.getTime() - 18 * 60 * 60 * 1000) }
       });
       if (table.status === 'Available' || !hasOpenUnpaidOrder) {
-        tableSession.status = 'Completed';
+        tableSession.status = 'Closed';
+        tableSession.closedAt = now;
         await tableSession.save();
         tableSession = null;
       } else {
