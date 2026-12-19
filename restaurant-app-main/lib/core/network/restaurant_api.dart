@@ -848,6 +848,20 @@ class RestaurantApi {
     );
   }
 
+  static Future<Map<String, dynamic>> getBranchFeedback({
+    String? branchId,
+  }) async {
+    final response = await _client.get<Map<String, dynamic>>(
+      '/reports/feedback',
+      queryParameters: {
+        if (branchId != null && branchId.isNotEmpty) 'branchId': branchId,
+      },
+    );
+    return Map<String, dynamic>.from(
+      response.data?['data'] as Map? ?? const {},
+    );
+  }
+
   static Future<Map<String, dynamic>> askMehmaanAi({
     required String branchId,
     required String question,

@@ -405,3 +405,26 @@ exports.getHealthAndCosting = async (req, res, next) => {
         next(error);
     }
 };
+
+exports.getBranchFeedback = async (req, res, next) => {
+    try {
+        const branchId = req.query.branchId || req.user.branchId;
+        if (!branchId) return res.status(400).json({ success: false, message: 'branchId is required' });
+        await assertBranchAccess(req.user, branchId);
+        const Feedback = require('../../models/Feedback.model');
+        const records = await Feedback.find({ branchId })
+            .sort({ createdAt: -1 })
+            .limit(100)
+            .lean();
+        const totalCount = records.length;
+        const avgRating = totalCount
+            ? Math.round((records.reduce((s, r) => s + Number(r.rating || 0), 0) / totalCount) * 10) / 10
+            : 0;
+        res.status(200).json({
+            success: true,
+            data: { avgRating, totalCount, feedbacks: records }
+        });
+    } catch (error) {
+        next(error);
+    }
+};

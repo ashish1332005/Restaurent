@@ -148,17 +148,26 @@ class _AdminReportsPanelState extends State<AdminReportsPanel> {
   }
 
   Map<String, dynamic> intelData = {};
+  Map<String, dynamic> feedbackData = {};
   bool intelLoading = false;
 
   Future<void> _loadIntelligence() async {
     if (widget.branchId == null || intelLoading) return;
     setState(() => intelLoading = true);
     try {
-      final res = await RestaurantApi.getHealthAndCosting(
-        branchId: widget.branchId,
-        days: days,
-      );
-      if (mounted) setState(() => intelData = res);
+      final results = await Future.wait([
+        RestaurantApi.getHealthAndCosting(
+          branchId: widget.branchId,
+          days: days,
+        ),
+        RestaurantApi.getBranchFeedback(branchId: widget.branchId),
+      ]);
+      if (mounted) {
+        setState(() {
+          intelData = results[0];
+          feedbackData = results[1];
+        });
+      }
     } catch (e) {
       if (mounted) _message(RestaurantApi.messageFor(e));
     } finally {
@@ -1874,6 +1883,8 @@ class _AdminReportsPanelState extends State<AdminReportsPanel> {
             ],
           ),
         ),
+        const SizedBox(height: 14),
+        _customerFeedbackCard(),
         if (staffRows.isNotEmpty) ...[
           const SizedBox(height: 14),
           Container(
@@ -1909,6 +1920,97 @@ class _AdminReportsPanelState extends State<AdminReportsPanel> {
           ),
         ],
       ],
+    );
+  }
+
+  Widget _customerFeedbackCard() {
+    final avg = (feedbackData['avgRating'] as num?)?.toDouble() ?? 0;
+    final total = (feedbackData['totalCount'] as num?)?.toInt() ?? 0;
+    final items = (feedbackData['feedbacks'] as List? ?? const [])
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: _box(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.star_rounded, color: Color(0xFFF59E0B), size: 22),
+              const SizedBox(width: 6),
+              const Expanded(
+                child: Text(
+                  'Customer Ratings & Feedback',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFEF3C7),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  total > 0 ? '${avg.toStringAsFixed(1)} ★ ($total reviews)' : 'No reviews yet',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 12,
+                    color: Color(0xFFB45309),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (items.isEmpty)
+            const Text(
+              'Guest ratings submitted from the QR Menu ("View Bill → Rate Your Dining Experience") will appear here.',
+              style: TextStyle(color: Color(0xFF64748B), fontSize: 12.5),
+            )
+          else
+            ...items.take(20).map((f) {
+              final r = (f['rating'] as num?)?.toInt() ?? 0;
+              final stars = '★' * r.clamp(0, 5) + '☆' * (5 - r.clamp(0, 5));
+              final comment = '${f['comments'] ?? ''}'.trim();
+              final phone = '${f['customerPhone'] ?? ''}'.trim();
+              final dt = DateTime.tryParse('${f['createdAt'] ?? ''}')?.toLocal();
+              final dateStr = dt == null ? '' : '${dt.day}/${dt.month}/${dt.year}';
+              return ListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                title: Row(
+                  children: [
+                    Text(
+                      stars,
+                      style: const TextStyle(
+                        color: Color(0xFFF59E0B),
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        '${f['customerName'] ?? 'Guest'}${phone.isEmpty ? '' : ' · $phone'}',
+                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    Text(
+                      dateStr,
+                      style: const TextStyle(color: Color(0xFF64748B), fontSize: 11.5),
+                    ),
+                  ],
+                ),
+                subtitle: comment.isEmpty
+                    ? null
+                    : Text(comment, style: const TextStyle(fontSize: 12.5)),
+              );
+            }),
+        ],
+      ),
     );
   }
 
