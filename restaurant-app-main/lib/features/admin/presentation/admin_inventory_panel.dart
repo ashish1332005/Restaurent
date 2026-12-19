@@ -1762,6 +1762,62 @@ class _AdminInventoryPanelState extends State<AdminInventoryPanel> {
                 onPressed: () => Navigator.pop(ctx),
                 child: const Text('Cancel'),
               ),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xFF2563EB),
+                  side: const BorderSide(color: Color(0xFF2563EB)),
+                ),
+                onPressed: parsed.isEmpty || importing
+                    ? null
+                    : () async {
+                        setDlg(() => importing = true);
+                        try {
+                          final poItems = parsed.map((row) {
+                            final qty =
+                                (row['quantity'] as num?)?.toDouble() ?? 1;
+                            final lineTotal =
+                                (row['unitPrice'] as num?)?.toDouble() ?? 0;
+                            final perUnit = qty > 0 && lineTotal > 0
+                                ? double.parse(
+                                    (lineTotal / qty).toStringAsFixed(2),
+                                  )
+                                : 0.0;
+                            return {
+                              'ingredientName': '${row['ingredientName'] ?? ''}',
+                              'quantity': qty,
+                              'unit': '${row['unit'] ?? 'kg'}',
+                              'unitPrice': perUnit,
+                            };
+                          }).toList();
+                          final po = await RestaurantApi.createPurchaseOrder({
+                            'branchId': widget.branchId,
+                            'vendorName': mode == 0
+                                ? 'Scanned Supplier Bill'
+                                : 'Smart Import Vendor',
+                            'items': poItems,
+                            'receiveNow': true,
+                            'notes': mode == 0
+                                ? 'Auto-created from uploaded bill photo OCR'
+                                : 'Auto-created from Smart Import',
+                          });
+                          if (ctx.mounted) Navigator.pop(ctx);
+                          await _load();
+                          if (mounted) {
+                            setState(() => activeTab = 1);
+                            _message(
+                              'Created ${po['poNumber'] ?? 'PO'} & updated stock for ${poItems.length} item(s)!',
+                            );
+                          }
+                        } catch (e) {
+                          setDlg(() {
+                            importing = false;
+                            statusNote = RestaurantApi.messageFor(e);
+                          });
+                        }
+                      },
+                icon: const Icon(Icons.local_shipping_outlined, size: 17),
+                label: const Text('Save as PO + Stock'),
+              ),
               FilledButton.icon(
                 style: FilledButton.styleFrom(
                   backgroundColor: const Color(0xFFD92D20),
