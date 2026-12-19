@@ -20,6 +20,8 @@ class DesktopAdminSidebar extends StatelessWidget {
     required this.onSelect,
     required this.onToggleCollapse,
     required this.onSignOut,
+    this.restaurantName,
+    this.restaurantLogoUrl,
   });
 
   final List<(IconData, String)> items;
@@ -31,6 +33,8 @@ class DesktopAdminSidebar extends StatelessWidget {
   final ValueChanged<int> onSelect;
   final VoidCallback onToggleCollapse;
   final VoidCallback onSignOut;
+  final String? restaurantName;
+  final String? restaurantLogoUrl;
 
   static const _sections = <DesktopNavSection>[
     DesktopNavSection(title: 'DAILY', pages: [0, 5, 3, 1, 4, 6]),
@@ -68,15 +72,28 @@ class DesktopAdminSidebar extends StatelessWidget {
                   Container(
                     width: 34,
                     height: 34,
+                    clipBehavior: Clip.antiAlias,
                     decoration: BoxDecoration(
                       color: Colors.white,
                       borderRadius: BorderRadius.circular(9),
                     ),
-                    child: const Icon(
-                      Icons.restaurant_rounded,
-                      color: Color(0xFFD92D20),
-                      size: 20,
-                    ),
+                    child: (restaurantLogoUrl ?? '').trim().isNotEmpty
+                        ? Image.network(
+                            restaurantLogoUrl!.trim(),
+                            width: 34,
+                            height: 34,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) => const Icon(
+                              Icons.restaurant_rounded,
+                              color: Color(0xFFD92D20),
+                              size: 20,
+                            ),
+                          )
+                        : const Icon(
+                            Icons.restaurant_rounded,
+                            color: Color(0xFFD92D20),
+                            size: 20,
+                          ),
                   ),
                   if (!collapsed) ...[
                     const SizedBox(width: 10),
@@ -86,7 +103,9 @@ class DesktopAdminSidebar extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Mehmaan POS',
+                            (restaurantName ?? '').trim().isNotEmpty
+                                ? restaurantName!.trim()
+                                : 'Mehmaan POS',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: GoogleFonts.dmSans(
@@ -97,7 +116,7 @@ class DesktopAdminSidebar extends StatelessWidget {
                             ),
                           ),
                           Text(
-                            'Billing & Cloud Suite',
+                            'Powered by Mehmaan OS',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: GoogleFonts.dmSans(

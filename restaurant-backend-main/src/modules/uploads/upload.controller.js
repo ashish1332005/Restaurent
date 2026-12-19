@@ -1,8 +1,5 @@
-const crypto = require('crypto');
-const fs = require('fs/promises');
-const path = require('path');
+const MediaFile = require('../../models/MediaFile.model');
 
-const uploadDirectory = path.resolve(__dirname, '../../../uploads');
 const extensions = Object.freeze({
     'image/jpeg': '.jpg',
     'image/png': '.png',
@@ -14,10 +11,24 @@ exports.saveImage = async (req, res, next) => {
         if (!req.file) return res.status(400).json({ success: false, message: 'Choose a JPEG, PNG or WebP image' });
         const extension = extensions[req.file.mimetype];
         if (!extension) return res.status(415).json({ success: false, message: 'Only JPEG, PNG and WebP images are allowed' });
-        await fs.mkdir(uploadDirectory, { recursive: true });
-        const fileName = `${Date.now()}-${crypto.randomBytes(12).toString('hex')}${extension}`;
-        await fs.writeFile(path.join(uploadDirectory, fileName), req.file.buffer, { flag: 'wx' });
-        res.status(201).json({ success: true, data: { url: '/uploads/' + fileName } });
+        const saved = await MediaFile.create({
+            mimeType: req.file.mimetype,
+            data: req.file.buffer,
+            size: req.file.buffer.length
+        });
+        res.status(201).json({ success: true, data: { url: '/api/v1/media/' + saved._id } });
+    } catch (error) {
+        next(error);
+    }
+};
+
+exports.serveMedia = async (req, res, next) => {
+    try {
+        const file = await MediaFile.findById(req.params.id).lean();
+        if (!file) return res.status(404).json({ success: false, message: 'Image not found' });
+        res.set('Content-Type', file.mimeType);
+        res.set('Cache-Control', 'public, max-age=31536000, immutable');
+        res.send(Buffer.isBuffer(file.data) ? file.data : Buffer.from(file.data.buffer || file.data));
     } catch (error) {
         next(error);
     }

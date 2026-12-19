@@ -31,6 +31,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   late Future<List<List<Map<String, dynamic>>>> data;
   List<Map<String, dynamic>> branches = const [];
   String? branchId;
+  String restaurantName = '';
+  String restaurantLogoUrl = '';
   bool branchesLoading = true;
   // Every admin page shares the same brand-level top bar.
   // Only operational pages add a larger royal hero below it.
@@ -185,6 +187,17 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     }
     try {
       final records = await RestaurantApi.getBranches(restaurantId);
+      try {
+        final rests = await RestaurantApi.getRestaurants();
+        final match = rests.where((r) => '${r['_id']}' == restaurantId);
+        final rest = match.isNotEmpty
+            ? match.first
+            : (rests.isNotEmpty ? rests.first : const <String, dynamic>{});
+        if (rest.isNotEmpty) {
+          restaurantName = '${rest['name'] ?? ''}'.trim();
+          restaurantLogoUrl = RestaurantApi.mediaUrl(rest['logo']);
+        }
+      } catch (_) {}
       if (!mounted) return;
       final ids = records.map((branch) => '${branch['_id']}').toSet();
       final nextBranch = branchId != null && ids.contains(branchId)
@@ -359,6 +372,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                   onToggleCollapse: () =>
                       setState(() => sidebarCollapsed = !sidebarCollapsed),
                   onSignOut: _signOut,
+                  restaurantName: restaurantName,
+                  restaurantLogoUrl: restaurantLogoUrl,
                 ),
               Expanded(
                 child: wide

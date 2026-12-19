@@ -186,6 +186,10 @@ class _AdminSettingsPanelState extends State<AdminSettingsPanel> {
     fssaiNumber.text = '${branch['fssaiNumber'] ?? ''}';
     invoiceHeader.text = '${branch['invoiceHeader'] ?? ''}';
     invoiceFooter.text = '${branch['invoiceFooter'] ?? ''}';
+    final rawLogo = '${restaurant['logo'] ?? ''}'.trim();
+    logoUrl = rawLogo == 'no-logo.png' ? '' : rawLogo;
+    logoFile = null;
+    logoBytes = null;
     upiQrImageUrl = '${branch['upiQrImageUrl'] ?? ''}';
     upiQrFile = null;
     upiQrBytes = null;

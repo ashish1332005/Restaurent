@@ -85,6 +85,7 @@ app.use('/uploads', express.static(path.resolve(__dirname, '../uploads'), {
     maxAge: process.env.NODE_ENV === 'production' ? '7d' : 0
 }));
 app.use('/api/v1/uploads', require('./modules/uploads/upload.routes'));
+app.get('/api/v1/media/:id', require('./modules/uploads/upload.controller').serveMedia);
 app.use('/api/v1/auth', require('./modules/auth/auth.routes'));
 app.use('/api/v1/restaurants', require('./modules/restaurants/restaurant.routes'));
 app.use('/api/v1/users', require('./modules/users/users.routes'));
