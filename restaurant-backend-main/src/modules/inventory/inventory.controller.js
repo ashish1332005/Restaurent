@@ -230,27 +230,32 @@ const normalizeUnit = (raw = '') => {
     return 'kg';
 };
 
-const parseInventoryLines = (rawText = '') => {
-    const normalized = normalizeHindiAndSymbols(rawText);
+const parseInventoryLines = (rawText = '', { strictBill = false } = {}) => {
+    const normalized = normalizeHindiAndSymbols(rawText)
+        // Remove thousands commas inside currency numbers: 2,100.00 -> 2100.00
+        .replace(/(\d),(\d{3})(?=\D|$)/g, '$1$2');
     const lines = normalized
         .split(/\r?\n|,|;/)
         .map((l) => l.replace(/\t+/g, '  ').trim().replace(/^(?:sr\.?\s*)?(?:\d{1,3}[.)]|\*|-|•)\s*/i, '').trim())
         .filter((l) => l.length >= 2);
 
-    const ignorePattern = /^(total|sub\s*total|grand\s*total|net\s*amount|gst|gstin|cgst|sgst|igst|tax|invoice|bill\s*(?:no|number|date)?|memo|cash\s*memo|date|time|phone|mobile|mob|tel|address|thank|thanks|visit|cash|upi|balance|discount|round\s*off|signature|sign|sr\.?\s*no|s\.?\s*no|particulars|description|qty|quantity|item\s*name|item|rate|price|amount|hsn|sac)/i;
+    const ignorePattern = /^(total|sub\s*total|grand\s*total|net\s*amount|amount\s*paid|balance|gst|gstin|cgst|sgst|igst|tax|invoice|pur-\d|bill\s*(?:no|number|date)?|memo|cash\s*memo|purchase\s*(?:invoice|date|bill)|date|time|phone|mobile|mob|tel|address|thank|thanks|visit|together|cash|upi|paid|payment|status|discount|extra\s*charges|round\s*off|authorized|signatory|signature|sign|sr\.?\s*no|s\.?\s*no|particulars|description|qty|quantity|item\s*name|item|rate|price|amount|hsn|sac|supplier|vendor|stock\s*(?:in|update)|inventory|building|restaurant|kitchen|good\s*food|mehmaan|www\.|http|@)/i;
+    const rejectContainsPattern = /(www\.|\.com\b|\.in\b|@|suppliers?|authorized\s+signatory|purchase\s+invoice|payment\s+status|inventory\s+has\s+been|thank\s+you|good\s+food|restaurant\s+management|rajasthan|bhilwara|jaipur|udaipur|kota|bhopal|indore|delhi|mumbai|gujarat|maharashtra|grand\s+total|amount\s+paid|balance\s+due|extra\s+charges)/i;
     const unitRegex = /(\d+(?:\.\d+)?)\s*(kgs?|kilos?|kilograms?|k\.g\.?|gms?|grams?|gr|g|ltrs?|liters?|litres?|lt|l|ml|m\.l|pcs?|pieces?|nos?|nag|pkts?|packs?|packets?|bags?|pouch|boxes?|tins?|bottles?|btl|cans?|jar|dozens?|doz|dz)\b/i;
 
     const results = [];
     const seen = new Set();
 
     for (const line of lines) {
-        if (ignorePattern.test(line)) continue;
+        if (ignorePattern.test(line) || rejectContainsPattern.test(line)) continue;
         if (/^\d{1,2}[-/]\d{1,2}[-/]\d{2,4}$/.test(line)) continue;
+        if (/^\+?\d[\d\s-]{7,}$/.test(line)) continue; // Phone numbers
 
         let ingredientName = '';
         let quantity = 1;
         let unit = 'kg';
         let unitPrice = 0;
+        let matchedStructured = false;
 
         // Check for "Item 5kg x 360 = 1800" pattern
         const mulMatch = line.match(/^(.*?)\s+(\d+(?:\.\d+)?)\s*(kgs?|gms?|g|ltrs?|l|ml|pcs?|pkts?|dozen|box|tin)?\s*(?:x|@)\s*(\d+(?:\.\d+)?)(?:\s*=\s*(\d+(?:\.\d+)?))?/i);
@@ -262,15 +267,18 @@ const parseInventoryLines = (rawText = '') => {
             const rate = Number(mulMatch[4]) || 0;
             const total = Number(mulMatch[5]) || 0;
             unitPrice = total > 0 ? total : (rate * quantity);
+            matchedStructured = true;
         } else if (match) {
             quantity = Number(match[1]) || 1;
             unit = normalizeUnit(match[2]);
             const before = line.slice(0, match.index).replace(/[-:–=|]+$/, '').trim();
             const after = line.slice(match.index + match[0].length).replace(/^[-:–=|]+/, '').trim();
             ingredientName = before || after.replace(/(?:rs\.?|₹)\s*\d+(?:\.\d+)?/gi, '').trim();
-            // Pick last numeric value after unit as line total/price if multiple columns (Rate | Total) exist
-            const nums = [...after.matchAll(/(?:rs\.?|₹)?\s*(\d+(?:\.\d+)?)/gi)].map((m) => Number(m[1])).filter((n) => Number.isFinite(n) && n > 0);
+            // Remove tax % tokens like "5%" or "18%" before extracting total price
+            const afterNoPct = after.replace(/\d+(?:\.\d+)?\s*%/g, ' ');
+            const nums = [...afterNoPct.matchAll(/(?:rs\.?|₹)?\s*(\d+(?:\.\d+)?)/gi)].map((m) => Number(m[1])).filter((n) => Number.isFinite(n) && n > 0);
             if (nums.length) unitPrice = nums[nums.length - 1];
+            matchedStructured = true;
         } else {
             // Fallback: "Paneer 5 1800" or "Tomato - 10"
             const simple = line.match(/^([^\d\-:=]{2,50}?)\s*[-:=]?\s+(\d+(?:\.\d+)?)(?:\s+(?:rs\.?|₹)?(\d+(?:\.\d+)?))?(?:\s+(?:rs\.?|₹)?(\d+(?:\.\d+)?))?$/i);
@@ -278,17 +286,25 @@ const parseInventoryLines = (rawText = '') => {
                 ingredientName = simple[1].trim();
                 quantity = Number(simple[2]) || 1;
                 unitPrice = Number(simple[4] || simple[3] || 0);
-            } else if (/^[^\d]{2,40}$/.test(line)) {
+                matchedStructured = true;
+            } else if (!strictBill && /^[^\d]{2,40}$/.test(line)) {
                 ingredientName = line;
                 quantity = 1;
+                matchedStructured = true;
             }
         }
 
+        if (!matchedStructured) continue;
+
         ingredientName = ingredientName
+            .replace(/^\d{1,3}\s+/, '') // strip leading serial number without dot ("1 Basmati Rice")
             .replace(/[^\p{L}\p{M}0-9\s&/'()-]/gu, '')
             .replace(/\s+/g, ' ')
             .trim();
-        if (ingredientName.length < 2 || ignorePattern.test(ingredientName)) continue;
+        if (ingredientName.length < 2 || ignorePattern.test(ingredientName) || rejectContainsPattern.test(ingredientName)) continue;
+        // Skip OCR artifacts that are just headers/words with no reasonable name
+        if (strictBill && /^\d+$/.test(ingredientName)) continue;
+        if (strictBill && unit === 'kg' && quantity > 500 && unitPrice === 0) continue;
 
         const key = ingredientName.toLowerCase();
         if (seen.has(key)) continue;
@@ -422,7 +438,7 @@ exports.smartParseInventory = async (req, res, next) => {
         } catch (_) {
             extractedText = '';
         }
-        const items = parseInventoryLines(extractedText);
+        const items = parseInventoryLines(extractedText, { strictBill: true });
 
         res.status(200).json({
             success: true,

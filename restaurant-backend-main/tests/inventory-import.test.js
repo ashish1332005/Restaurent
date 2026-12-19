@@ -81,3 +81,48 @@ test('parseInventoryLines handles handwritten Hindi digits, fractions, rate x qt
     assert.equal(items[3].quantity, 0.5);
     assert.equal(items[3].unit, 'L');
 });
+
+test('parseInventoryLines strictBill skips Bhilwara/header/footer/tagline garbage and extracts exact table items with comma prices', () => {
+    const ocrDump = `
+        The Royal Kitchen
+        Good Food • Great Mood
+        Mehmaan OS
+        Purchase Invoice
+        Stock Purchase Bill
+        Invoice No. : PUR-2026-001
+        Supplier Name : Shree Balaji Food Suppliers
+        Mobile : 9876543210
+        Payment Status
+        Paid
+        Building a Smarter Restaurant Business
+        # Item Name Quantity Unit Rate (₹) GST (%) Total (₹)
+        1\tBasmati Rice\t25\tKg\t80.00\t5%\t2,100.00
+        2\tCooking Oil\t15\tLitre\t140.00\t5%\t2,205.00
+        3\tWheat Flour\t20\tKg\t40.00\t5%\t840.00
+        4\tPaneer\t10\tKg\t320.00\t5%\t3,360.00
+        5\tSugar\t10\tKg\t45.00\t5%\t472.50
+        Subtotal 9,977.50
+        GST (5%) 498.88
+        Grand Total 10,476.38
+        Authorized Signatory
+        Thank you for your business!
+        The Royal Kitchen, Bhilwara, Rajasthan
+        +91 98765 43210
+        www.theroyalkitchen.in
+    `;
+    const items = parseInventoryLines(ocrDump, { strictBill: true });
+    assert.equal(items.length, 5);
+    assert.equal(items[0].ingredientName, 'Basmati Rice');
+    assert.equal(items[0].quantity, 25);
+    assert.equal(items[0].unit, 'kg');
+    assert.equal(items[0].unitPrice, 2100);
+
+    assert.equal(items[1].ingredientName, 'Cooking Oil');
+    assert.equal(items[1].quantity, 15);
+    assert.equal(items[1].unit, 'L');
+    assert.equal(items[1].unitPrice, 2205);
+
+    assert.equal(items[4].ingredientName, 'Sugar');
+    assert.equal(items[4].quantity, 10);
+    assert.equal(items[4].unitPrice, 472.5);
+});
