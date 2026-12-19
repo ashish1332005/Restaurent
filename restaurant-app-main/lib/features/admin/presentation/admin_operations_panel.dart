@@ -4905,6 +4905,15 @@ class AdminOperationsPanel extends StatelessWidget {
                 onPressed: () => Navigator.pop(ctx, 'save_print'),
                 child: const Text('Save & Print'),
               ),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xFF15803D),
+                  side: const BorderSide(color: Color(0xFF15803D)),
+                ),
+                onPressed: () => Navigator.pop(ctx, 'save_whatsapp'),
+                icon: const Icon(Icons.chat_rounded, size: 16),
+                label: const Text('Save & WhatsApp'),
+              ),
               FilledButton(
                 style: FilledButton.styleFrom(
                   backgroundColor: const Color(0xFFD92D20),
@@ -4956,9 +4965,28 @@ class AdminOperationsPanel extends StatelessWidget {
       await RestaurantApi.updateTableStatus('${table['_id']}', 'Available');
       reload();
       if (context.mounted) {
-        _message(context, '${table['name']} settled ($method) & freed.');
-        if (res == 'save_print' && lastId != null) {
-          await _printOrderSlip(context, lastId, isKot: false);
+        if (res == 'save_whatsapp' && lastId != null) {
+          _message(context, '${table['name']} settled ($method). Opening WhatsApp bill...');
+          await _sendOrderWhatsApp(context, lastId);
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              behavior: SnackBarBehavior.floating,
+              backgroundColor: const Color(0xFF15803D),
+              duration: const Duration(seconds: 7),
+              content: Text('${table['name']} settled ($method) & freed.'),
+              action: lastId == null
+                  ? null
+                  : SnackBarAction(
+                      label: 'Send WhatsApp Bill',
+                      textColor: Colors.white,
+                      onPressed: () => _sendOrderWhatsApp(context, lastId!),
+                    ),
+            ),
+          );
+          if (res == 'save_print' && lastId != null) {
+            await _printOrderSlip(context, lastId, isKot: false);
+          }
         }
       }
     } catch (e) {
