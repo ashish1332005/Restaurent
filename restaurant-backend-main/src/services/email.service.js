@@ -84,13 +84,22 @@ exports.sendVerificationOtpEmail = async ({ to, name = 'Owner', otp }) => {
       </div>
     `;
 
-    await transporter.sendMail({
-        from: fromAddress(),
-        to,
-        subject: `${otp} is your Mehmaan Restaurant OS verification code`,
-        text: `Your Mehmaan Restaurant OS email verification OTP is ${otp}. Valid for 10 minutes.`,
-        html
-    });
+    try {
+        await transporter.sendMail({
+            from: fromAddress(),
+            to,
+            subject: `${otp} is your Mehmaan Restaurant OS verification code`,
+            text: `Your Mehmaan Restaurant OS email verification OTP is ${otp}. Valid for 10 minutes.`,
+            html
+        });
+    } catch (err) {
+        const error = new Error(
+            'Could not reach email server (SMTP blocked or timed out on hosting). Please use Google Sign-In or Phone + Password login.'
+        );
+        error.statusCode = 503;
+        error.cause = err;
+        throw error;
+    }
 };
 
 exports.sendLoginConfirmationEmail = async ({

@@ -447,9 +447,10 @@ exports.googleCustomerAuth = async (req, res, next) => {
             });
         }
 
-        // Two-step email OTP authentication for Google sign-in
+        // Only run extra email OTP when explicitly requested (Google already verifies email;
+        // avoids blocking/timing out Google login when hosting blocks outbound SMTP ports).
         const emailOtp = String(req.body.emailOtp || '').replace(/\D/g, '').trim();
-        if (req.body.requireEmailOtp === true || (isEmailConfigured() && !emailOtp)) {
+        if (req.body.requireEmailOtp === true) {
             if (!emailOtp) {
                 const otp = String(crypto.randomInt(100000, 1000000));
                 const otpHash = crypto.createHash('sha256').update(otp).digest('hex');
@@ -576,9 +577,10 @@ exports.googleAdminAuth = async (req, res, next) => {
             });
         }
 
-        // Two-step email OTP authentication for Google sign-in
+        // Only run extra email OTP when explicitly requested (Google already verifies email;
+        // avoids blocking/timing out Google login when hosting blocks outbound SMTP ports).
         const emailOtp = String(req.body.emailOtp || '').replace(/\D/g, '').trim();
-        if (req.body.requireEmailOtp === true || (isEmailConfigured() && !emailOtp)) {
+        if (req.body.requireEmailOtp === true) {
             if (!emailOtp) {
                 const otp = String(crypto.randomInt(100000, 1000000));
                 const otpHash = crypto.createHash('sha256').update(otp).digest('hex');
