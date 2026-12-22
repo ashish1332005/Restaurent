@@ -73,12 +73,29 @@ class _RestaurantRegisterScreenState extends State<RestaurantRegisterScreen> {
       error = null;
     });
     try {
-      await RestaurantApi.sendEmailOtp(mail);
-      if (!mounted) return;
-      setState(() => loading = false);
-      final otp = await _promptSignupEmailOtp(mail);
-      if (otp == null || otp.isEmpty) {
-        return;
+      String? otp;
+      bool useOtp = false;
+      try {
+        await RestaurantApi.sendEmailOtp(mail);
+        if (!mounted) return;
+        setState(() => loading = false);
+        otp = await _promptSignupEmailOtp(mail);
+        if (otp == null || otp.isEmpty) {
+          return;
+        }
+        useOtp = true;
+      } catch (otpErr) {
+        final msg = RestaurantApi.messageFor(otpErr).toLowerCase();
+        // If email server is blocked/unconfigured on hosting, fall back to Phone + Password
+        // signup so no new restaurant owner is ever blocked from registering.
+        if (msg.contains('smtp') ||
+            msg.contains('resend') ||
+            msg.contains('email server') ||
+            msg.contains('not configured')) {
+          useOtp = false;
+        } else {
+          rethrow;
+        }
       }
       setState(() {
         loading = true;
@@ -91,8 +108,8 @@ class _RestaurantRegisterScreenState extends State<RestaurantRegisterScreen> {
         email: mail,
         password: password.text,
         address: '${address.text.trim()}, ${city.text.trim()}',
-        emailOtp: otp,
-        requireEmailOtp: true,
+        emailOtp: useOtp ? otp : null,
+        requireEmailOtp: useOtp,
       );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
