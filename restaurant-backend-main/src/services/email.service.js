@@ -25,10 +25,20 @@ const getTransporter = () => {
               host,
               port,
               secure: port === 465,
+              pool: true,
+              maxConnections: 3,
+              connectionTimeout: 8000,
+              greetingTimeout: 8000,
+              socketTimeout: 10000,
               auth: { user, pass }
           })
         : nodemailer.createTransport({
               service: 'gmail',
+              pool: true,
+              maxConnections: 3,
+              connectionTimeout: 8000,
+              greetingTimeout: 8000,
+              socketTimeout: 10000,
               auth: { user, pass }
           });
     return cachedTransporter;

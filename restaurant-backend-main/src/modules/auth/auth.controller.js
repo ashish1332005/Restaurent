@@ -257,9 +257,12 @@ exports.registerRestaurantOwner = async (req, res, next) => {
             });
         }
 
-        // Signup must work on a fresh database, without requiring the
-        // development seed to have been run first.
-        let role = await Role.findOne({ name: 'Restaurant Admin', restaurantId: null });
+        // Parallelize independent DB lookups for faster signup
+        let [role, existingUser] = await Promise.all([
+            Role.findOne({ name: 'Restaurant Admin', restaurantId: null }),
+            User.findOne({ $or: [{ phone }, ...(email ? [{ email }] : [])] }).select('_id').lean()
+        ]);
+        if (existingUser) return res.status(409).json({ success: false, message: 'Owner account already exists' });
         if (!role) {
             role = await Role.create({
                 name: 'Restaurant Admin',
@@ -268,9 +271,6 @@ exports.registerRestaurantOwner = async (req, res, next) => {
                 permissions: []
             });
         }
-
-        const existingUser = await User.findOne({ $or: [{ phone }, ...(email ? [{ email }] : [])] });
-        if (existingUser) return res.status(409).json({ success: false, message: 'Owner account already exists' });
 
         const now = new Date();
         const trialExpiresAt = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
@@ -306,18 +306,19 @@ exports.registerRestaurantOwner = async (req, res, next) => {
         });
 
         restaurant.ownerId = user._id;
-        await restaurant.save();
-
         const planPrices = { Basic: 999, Pro: 1999, Premium: 2999, Enterprise: 4999 };
-        const subscription = await Subscription.create({
-            restaurantId: restaurant._id,
-            plan: plan || 'Pro',
-            status: 'Trial',
-            amount: planPrices[plan] || planPrices.Pro,
-            currency: 'INR',
-            startsAt: now,
-            expiresAt: trialExpiresAt
-        });
+        const [, subscription] = await Promise.all([
+            restaurant.save(),
+            Subscription.create({
+                restaurantId: restaurant._id,
+                plan: plan || 'Pro',
+                status: 'Trial',
+                amount: planPrices[plan] || planPrices.Pro,
+                currency: 'INR',
+                startsAt: now,
+                expiresAt: trialExpiresAt
+            })
+        ]);
 
         const token = user.getSignedJwtToken();
         res.status(201).json({
