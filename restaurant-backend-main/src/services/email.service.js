@@ -10,11 +10,42 @@ const getSmtpConfig = () => {
     return { user, pass, host, port };
 };
 
+const isBrevoConfigured = () => Boolean(String(process.env.BREVO_API_KEY || '').trim());
 const isResendConfigured = () => Boolean(String(process.env.RESEND_API_KEY || '').trim());
 
 const isEmailConfigured = () => {
     const { user, pass } = getSmtpConfig();
-    return isResendConfigured() || Boolean(user && pass);
+    return isBrevoConfigured() || isResendConfigured() || Boolean(user && pass);
+};
+
+const sendViaBrevo = async ({ to, subject, text, html }) => {
+    const apiKey = String(process.env.BREVO_API_KEY || '').trim();
+    const senderEmail = String(
+        process.env.BREVO_FROM_EMAIL || process.env.SMTP_USER || 'ashishsharma01710171@gmail.com'
+    ).trim();
+    const senderName = String(process.env.BREVO_FROM_NAME || 'Mehmaan Restaurant OS').trim();
+    const resp = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: {
+            'api-key': apiKey,
+            'Content-Type': 'application/json',
+            Accept: 'application/json'
+        },
+        body: JSON.stringify({
+            sender: { name: senderName, email: senderEmail },
+            to: [{ email: to }],
+            subject,
+            textContent: text,
+            htmlContent: html
+        })
+    });
+    if (!resp.ok) {
+        const errBody = await resp.text().catch(() => '');
+        const error = new Error(`Brevo email failed (${resp.status}): ${errBody.slice(0, 180)}`);
+        error.statusCode = 502;
+        throw error;
+    }
+    return true;
 };
 
 const sendViaResend = async ({ to, subject, text, html }) => {
@@ -99,7 +130,13 @@ exports.sendVerificationOtpEmail = async ({ to, name = 'Owner', otp }) => {
       </div>
     `;
 
-    // Prefer HTTPS Resend API (works on Render Free Tier where SMTP ports are blocked)
+    // 1. Prefer Brevo HTTPS API (free 300/day, sends to ANY email without buying a domain!)
+    if (isBrevoConfigured()) {
+        await sendViaBrevo({ to, subject, text, html });
+        return;
+    }
+
+    // 2. Prefer HTTPS Resend API (works on Render Free Tier where SMTP ports are blocked)
     if (isResendConfigured()) {
         await sendViaResend({ to, subject, text, html });
         return;
