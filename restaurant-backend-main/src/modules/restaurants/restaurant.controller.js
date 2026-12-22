@@ -137,6 +137,9 @@ exports.updateBranchSettings = async (req, res, next) => {
         if (req.body.fssaiNumber !== undefined) updates.fssaiNumber = String(req.body.fssaiNumber || '').trim().slice(0, 40);
         if (req.body.invoiceHeader !== undefined) updates.invoiceHeader = String(req.body.invoiceHeader || '').trim().slice(0, 140);
         if (req.body.invoiceFooter !== undefined) updates.invoiceFooter = String(req.body.invoiceFooter || '').trim().slice(0, 200);
+        if (req.body.monthlyFixedCost !== undefined && Number.isFinite(Number(req.body.monthlyFixedCost)) && Number(req.body.monthlyFixedCost) >= 0) {
+            updates.monthlyFixedCost = Math.round(Number(req.body.monthlyFixedCost) * 100) / 100;
+        }
         const updated = await Branch.findByIdAndUpdate(branch._id, updates, { returnDocument:'after', runValidators:true });
         res.json({ success:true, data:updated });
     } catch(error){ next(error); }

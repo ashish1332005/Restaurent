@@ -2,6 +2,9 @@ const MenuItem = require('../models/MenuItem.model');
 const Inventory = require('../models/Inventory.model');
 const Order = require('../models/Order.model');
 const AuditLog = require('../models/AuditLog.model');
+const Branch = require('../models/Branch.model');
+const User = require('../models/User.model');
+const CashShift = require('../models/CashShift.model');
 const { convertUnit } = require('../utils/unit-conversion');
 
 const round2 = (v) => Math.round(Number(v || 0) * 100) / 100;
@@ -113,17 +116,21 @@ const getBranchIntelligence = async (branchId, days = 30) => {
     const lookback = Math.min(90, Math.max(1, Number(days || 30)));
     const since = new Date(Date.now() - lookback * 24 * 60 * 60 * 1000);
 
-    const [menuItems, inventory, orders, auditLogs] = await Promise.all([
+    const [menuItems, inventory, orders, auditLogs, branchDoc, staffUsers, shifts] = await Promise.all([
         MenuItem.find({ branchId }).select('name basePrice recipe isAvailable').lean(),
         Inventory.find({ branchId }).select('ingredientName unit quantity threshold costPerUnit').lean(),
         Order.find({ branchId, createdAt: { $gte: since } }).select('items status paymentStatus total customerPhone').lean(),
-        AuditLog.find({ branchId, createdAt: { $gte: since } }).select('actorName action amount').lean()
+        AuditLog.find({ branchId, createdAt: { $gte: since } }).select('actorName action amount').lean(),
+        Branch.findById(branchId).select('monthlyFixedCost').lean(),
+        User.find({ branchId, status: 'Active' }).select('monthlySalary').lean(),
+        CashShift.find({ branchId, openedAt: { $gte: since } }).select('expenses').lean()
     ]);
 
     const invMap = new Map(inventory.map((i) => [String(i._id), i]));
     const soldMap = new Map();
     const guestVisits = new Map();
     let cancelledOrders = 0;
+    let totalRevenue = 0;
 
     for (const o of orders) {
         if (o.status === 'Cancelled') {
@@ -131,6 +138,7 @@ const getBranchIntelligence = async (branchId, days = 30) => {
             continue;
         }
         if (o.paymentStatus !== 'Paid') continue;
+        totalRevenue += Number(o.total || 0);
         if (o.customerPhone) {
             guestVisits.set(o.customerPhone, (guestVisits.get(o.customerPhone) || 0) + 1);
         }
@@ -214,10 +222,31 @@ const getBranchIntelligence = async (branchId, days = 30) => {
         });
     }
 
+    const cogs = round2(foodCosting.reduce((s, d) => s + (d.recipeIngredients > 0 ? d.foodCost * d.unitsSold : 0), 0));
+    const revenue = round2(totalRevenue);
+    const grossProfit = round2(revenue - cogs);
+    const pettyExpenses = round2(shifts.reduce((s, sh) => s + (sh.expenses || []).reduce((eSum, e) => eSum + Number(e.amount || 0), 0), 0));
+    const monthlyFixedCost = round2(branchDoc?.monthlyFixedCost || 0);
+    const monthlyPayroll = round2(staffUsers.reduce((s, u) => s + Number(u.monthlySalary || 0), 0));
+    const fixedCostProrated = round2((monthlyFixedCost / 30) * lookback);
+    const salaryProrated = round2((monthlyPayroll / 30) * lookback);
+    const estimatedNetProfit = round2(grossProfit - pettyExpenses - fixedCostProrated - salaryProrated);
+
     return {
         lookbackDays: lookback,
         healthScore,
         avgFoodCostPct,
+        trueProfit: {
+            revenue,
+            cogs,
+            grossProfit,
+            pettyExpenses,
+            monthlyFixedCost,
+            monthlyPayroll,
+            fixedCostProrated,
+            salaryProrated,
+            estimatedNetProfit
+        },
         foodCosting: foodCosting.slice(0, 40),
         staffIntelligence,
         smartAlerts

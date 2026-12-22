@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../../core/network/restaurant_api.dart';
 
 class AdminInventoryPanel extends StatefulWidget {
@@ -653,6 +654,20 @@ class _AdminInventoryPanelState extends State<AdminInventoryPanel> {
                           },
                           child: const Text('Receive Stock', style: TextStyle(fontSize: 11.5)),
                         ),
+                      const SizedBox(height: 4),
+                      TextButton.icon(
+                        style: TextButton.styleFrom(
+                          foregroundColor: const Color(0xFF15803D),
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                        ),
+                        onPressed: () => _sendPoWhatsApp(po),
+                        icon: const Icon(Icons.chat_rounded, size: 14),
+                        label: const Text(
+                          'WhatsApp PO',
+                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+                        ),
+                      ),
                     ],
                   ),
                 ],
@@ -851,6 +866,31 @@ class _AdminInventoryPanelState extends State<AdminInventoryPanel> {
     } catch (e) {
       if (mounted) _message(RestaurantApi.messageFor(e));
     }
+  }
+
+  Future<void> _sendPoWhatsApp(Map<String, dynamic> po) async {
+    final poItems = (po['items'] as List? ?? const []).whereType<Map>().toList();
+    final lines = poItems
+        .map((it) => '• ${it['ingredientName']}: ${it['quantity']} ${it['unit']}${((it['unitPrice'] as num? ?? 0) > 0) ? ' @ ₹${it['unitPrice']}' : ''}')
+        .join('\n');
+    final text = [
+      '📦 *Purchase Order: ${po['poNumber'] ?? 'PO'}*',
+      'Vendor: ${po['vendorName'] ?? 'Supplier'}',
+      '',
+      lines,
+      '',
+      if ((po['grandTotal'] as num? ?? 0) > 0)
+        'Estimated Total: ₹${(po['grandTotal'] as num).toStringAsFixed(0)}',
+      'Please confirm delivery time. Sent via Mehmaan OS.',
+    ].join('\n');
+    final phone = '${po['vendorPhone'] ?? ''}'.replaceAll(RegExp(r'\D'), '');
+    final target = phone.length >= 10
+        ? (phone.length == 10 ? '91$phone' : phone)
+        : '';
+    final uri = Uri.parse(
+      'https://wa.me/$target?text=${Uri.encodeComponent(text)}',
+    );
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
 
   Widget _recipeBomView() => Container(

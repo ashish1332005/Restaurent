@@ -1800,6 +1800,8 @@ class _AdminReportsPanelState extends State<AdminReportsPanel> {
             ],
           ),
         ),
+        const SizedBox(height: 14),
+        _trueProfitCard(),
         if (alerts.isNotEmpty) ...[
           const SizedBox(height: 14),
           Container(
@@ -1947,6 +1949,116 @@ class _AdminReportsPanelState extends State<AdminReportsPanel> {
           ),
         ],
       ],
+    );
+  }
+
+  Future<void> _editFixedCostDialog(double currentCost) async {
+    if (widget.branchId == null) return;
+    final ctrl = TextEditingController(
+      text: currentCost > 0 ? currentCost.toStringAsFixed(0) : '',
+    );
+    final saved = await showDialog<double>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Monthly Fixed Expenses'),
+        content: TextField(
+          controller: ctrl,
+          keyboardType: TextInputType.number,
+          autofocus: true,
+          decoration: const InputDecoration(
+            labelText: 'Rent + Electricity + Gas + Misc (₹/month)',
+            hintText: 'e.g. 45000',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(
+              ctx,
+              (double.tryParse(ctrl.text.trim()) ?? 0).clamp(0, 10000000).toDouble(),
+            ),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
+    if (saved == null) return;
+    try {
+      await RestaurantApi.updateBranchSettings(
+        widget.branchId!,
+        {'monthlyFixedCost': saved},
+      );
+      await _loadIntelligence();
+      if (mounted) _message('Monthly fixed cost updated.');
+    } catch (e) {
+      if (mounted) _message(RestaurantApi.messageFor(e));
+    }
+  }
+
+  Widget _trueProfitCard() {
+    final tp = intelData['trueProfit'] is Map
+        ? Map<String, dynamic>.from(intelData['trueProfit'] as Map)
+        : <String, dynamic>{};
+    final revenue = (tp['revenue'] as num?)?.toDouble() ?? 0;
+    final cogs = (tp['cogs'] as num?)?.toDouble() ?? 0;
+    final petty = (tp['pettyExpenses'] as num?)?.toDouble() ?? 0;
+    final fixedProrated = (tp['fixedCostProrated'] as num?)?.toDouble() ?? 0;
+    final salaryProrated = (tp['salaryProrated'] as num?)?.toDouble() ?? 0;
+    final monthlyFixed = (tp['monthlyFixedCost'] as num?)?.toDouble() ?? 0;
+    final netProfit = (tp['estimatedNetProfit'] as num?)?.toDouble() ?? 0;
+    final isPos = netProfit >= 0;
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: _box(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.account_balance_outlined, size: 19, color: Color(0xFF0F172A)),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'True Profit Dashboard (${intelData['lookbackDays'] ?? days}d)',
+                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+                ),
+              ),
+              TextButton.icon(
+                onPressed: () => _editFixedCostDialog(monthlyFixed),
+                icon: const Icon(Icons.edit_outlined, size: 15),
+                label: Text(
+                  monthlyFixed > 0
+                      ? 'Rent/Fixed: ₹${monthlyFixed.toStringAsFixed(0)}/mo'
+                      : 'Set Rent/Fixed Cost',
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              _miniStat('Revenue', '₹${revenue.toStringAsFixed(0)}', const Color(0xFF0F172A)),
+              _miniStat('− Food Cost (COGS)', '₹${cogs.toStringAsFixed(0)}', const Color(0xFFD97706)),
+              _miniStat('− Petty Expenses', '₹${petty.toStringAsFixed(0)}', const Color(0xFFDC2626)),
+              _miniStat('− Fixed Cost', '₹${fixedProrated.toStringAsFixed(0)}', const Color(0xFF7C3AED)),
+              _miniStat('− Staff Payroll', '₹${salaryProrated.toStringAsFixed(0)}', const Color(0xFF2563EB)),
+              _miniStat(
+                'Est. Net Profit',
+                '${isPos ? '' : '-'}₹${netProfit.abs().toStringAsFixed(0)}',
+                isPos ? const Color(0xFF059669) : const Color(0xFFD92D20),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 

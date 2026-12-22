@@ -67,6 +67,11 @@ const branchSchema = new mongoose.Schema({
         trim: true,
         default: ''
     },
+    monthlyFixedCost: {
+        type: Number,
+        default: 0,
+        min: 0
+    },
     timezone: {
         type: String,
         trim: true,
