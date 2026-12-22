@@ -10,9 +10,31 @@ const getSmtpConfig = () => {
     return { user, pass, host, port };
 };
 
+const isResendConfigured = () => Boolean(String(process.env.RESEND_API_KEY || '').trim());
+
 const isEmailConfigured = () => {
     const { user, pass } = getSmtpConfig();
-    return Boolean(user && pass);
+    return isResendConfigured() || Boolean(user && pass);
+};
+
+const sendViaResend = async ({ to, subject, text, html }) => {
+    const apiKey = String(process.env.RESEND_API_KEY || '').trim();
+    const from = String(process.env.RESEND_FROM || 'Mehmaan OS <onboarding@resend.dev>').trim();
+    const resp = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+            Authorization: `Bearer ${apiKey}`,
+            'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ from, to: [to], subject, text, html })
+    });
+    if (!resp.ok) {
+        const errBody = await resp.text().catch(() => '');
+        const error = new Error(`Resend email failed (${resp.status}): ${errBody.slice(0, 180)}`);
+        error.statusCode = 502;
+        throw error;
+    }
+    return true;
 };
 
 const getTransporter = () => {
@@ -52,15 +74,8 @@ const fromAddress = () => {
 exports.isEmailConfigured = isEmailConfigured;
 
 exports.sendVerificationOtpEmail = async ({ to, name = 'Owner', otp }) => {
-    const transporter = getTransporter();
-    if (!transporter) {
-        const error = new Error(
-            'Email service is not configured on the server. Please set SMTP_USER and SMTP_PASS in Render Environment Variables.'
-        );
-        error.statusCode = 503;
-        throw error;
-    }
-
+    const subject = `${otp} is your Mehmaan Restaurant OS verification code`;
+    const text = `Your Mehmaan Restaurant OS email verification OTP is ${otp}. Valid for 10 minutes.`;
     const html = `
       <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 520px; margin: 0 auto; padding: 24px; background: #f8fafc; border-radius: 16px;">
         <div style="background: #0f172a; color: #ffffff; padding: 20px 24px; border-radius: 12px 12px 0 0;">
@@ -84,17 +99,32 @@ exports.sendVerificationOtpEmail = async ({ to, name = 'Owner', otp }) => {
       </div>
     `;
 
+    // Prefer HTTPS Resend API (works on Render Free Tier where SMTP ports are blocked)
+    if (isResendConfigured()) {
+        await sendViaResend({ to, subject, text, html });
+        return;
+    }
+
+    const transporter = getTransporter();
+    if (!transporter) {
+        const error = new Error(
+            'Email service is not configured on the server. Please add RESEND_API_KEY in Render Environment Variables.'
+        );
+        error.statusCode = 503;
+        throw error;
+    }
+
     try {
         await transporter.sendMail({
             from: fromAddress(),
             to,
-            subject: `${otp} is your Mehmaan Restaurant OS verification code`,
-            text: `Your Mehmaan Restaurant OS email verification OTP is ${otp}. Valid for 10 minutes.`,
+            subject,
+            text,
             html
         });
     } catch (err) {
         const error = new Error(
-            'Could not reach email server (SMTP blocked or timed out on hosting). Please use Google Sign-In or Phone + Password login.'
+            'Could not reach email server (SMTP blocked on Render). Add free RESEND_API_KEY or use Google Sign-In / Phone + Password.'
         );
         error.statusCode = 503;
         error.cause = err;
