@@ -319,7 +319,7 @@ class _RestaurantRegisterScreenState extends State<RestaurantRegisterScreen> {
             if (desktop) const Expanded(child: _RegisterArtwork()),
             Expanded(
               child: ColoredBox(
-                color: desktop ? const Color(0xFFF4EFE9) : navy,
+                color: const Color(0xFFF6F7F9),
                 child: SafeArea(
                   child: SingleChildScrollView(
                     keyboardDismissBehavior:
@@ -334,21 +334,12 @@ class _RestaurantRegisterScreenState extends State<RestaurantRegisterScreen> {
                                 padding: const EdgeInsets.all(34),
                                 child: formCard(false),
                               )
-                            : Container(
-                                decoration: const BoxDecoration(
-                                  image: DecorationImage(
-                                    image: AssetImage(
-                                      'assets/images/auth_ornamental_v2.png',
-                                    ),
-                                    fit: BoxFit.cover,
-                                    alignment: Alignment.topCenter,
-                                  ),
-                                ),
+                            : Padding(
                                 padding: EdgeInsets.fromLTRB(
                                   18,
-                                  box.maxHeight < 760 ? 54 : 72,
+                                  box.maxHeight < 760 ? 24 : 36,
                                   18,
-                                  72,
+                                  40,
                                 ),
                                 child: formCard(true),
                               ),
@@ -680,14 +671,128 @@ class _StepHeader extends StatelessWidget {
 class _RegisterArtwork extends StatelessWidget {
   const _RegisterArtwork();
   @override
+  Widget build(BuildContext context) => Container(
+    color: const Color(0xFF0F172A),
+    padding: const EdgeInsets.all(48),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Row(
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: const Color(0xFFD92D20),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Icon(
+                Icons.restaurant_rounded,
+                color: Colors.white,
+                size: 24,
+              ),
+            ),
+            const SizedBox(width: 12),
+            const Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Mehmaan OS',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 19,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                Text(
+                  'Restaurant Management Suite',
+                  style: TextStyle(
+                    color: Color(0xFF94A3B8),
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+        const Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Start running your\nrestaurant in 2 minutes.',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 36,
+                height: 1.15,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.8,
+              ),
+            ),
+            SizedBox(height: 14),
+            Text(
+              'Fast POS billing, Table QR menu, Kitchen KDS, Inventory & GST invoices — all in one simple app.',
+              style: TextStyle(
+                color: Color(0xFFCBD5E1),
+                fontSize: 15,
+                height: 1.5,
+              ),
+            ),
+            SizedBox(height: 28),
+            _RegisterPoint(icon: Icons.bolt_rounded, text: '30-Day Free Pro Trial · No Card Needed'),
+            SizedBox(height: 12),
+            _RegisterPoint(icon: Icons.qr_code_2_rounded, text: 'Branded Table QR Menu Included'),
+            SizedBox(height: 12),
+            _RegisterPoint(icon: Icons.print_rounded, text: '58mm & 80mm Thermal Bill Printing'),
+          ],
+        ),
+        const Text(
+          '© Mehmaan OS · Built for Indian Restaurants',
+          style: TextStyle(color: Color(0xFF64748B), fontSize: 12),
+        ),
+      ],
+    ),
+  );
+}
+
+class _RegisterPoint extends StatelessWidget {
+  const _RegisterPoint({required this.icon, required this.text});
+  final IconData icon;
+  final String text;
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Container(
+        padding: const EdgeInsets.all(6),
+        decoration: BoxDecoration(
+          color: const Color(0xFF1E293B),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Icon(icon, color: const Color(0xFFFCA5A5), size: 17),
+      ),
+      const SizedBox(width: 12),
+      Expanded(
+        child: Text(
+          text,
+          style: const TextStyle(
+            color: Color(0xFFE2E8F0),
+            fontSize: 13.5,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+    ],
+  );
+}
+
+class _UnusedOldRegisterArtwork extends StatelessWidget {
+  const _UnusedOldRegisterArtwork();
+  @override
   Widget build(BuildContext context) => Stack(
     fit: StackFit.expand,
     children: [
-      Image.asset(
-        'assets/images/owner_login_royal.png',
-        fit: BoxFit.cover,
-        alignment: Alignment.bottomCenter,
-      ),
+      const SizedBox.shrink(),
       const DecoratedBox(
         decoration: BoxDecoration(
           gradient: LinearGradient(

@@ -485,20 +485,12 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
                                 child: _formCard(false),
                               )
                             : Container(
-                                decoration: const BoxDecoration(
-                                  image: DecorationImage(
-                                    image: AssetImage(
-                                      'assets/images/auth_ornamental_v2.png',
-                                    ),
-                                    fit: BoxFit.cover,
-                                    alignment: Alignment.topCenter,
-                                  ),
-                                ),
+                                color: const Color(0xFFF6F7F9),
                                 padding: EdgeInsets.fromLTRB(
                                   18,
-                                  box.maxHeight < 760 ? 54 : 72,
+                                  box.maxHeight < 760 ? 24 : 36,
                                   18,
-                                  64,
+                                  40,
                                 ),
                                 child: _formCard(true),
                               ),
