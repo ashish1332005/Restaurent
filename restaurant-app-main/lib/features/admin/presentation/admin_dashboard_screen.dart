@@ -493,58 +493,83 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     ),
   );
   Widget _mobileNavigation() {
+    final allowed = _allowedPages(role);
     final List<int> primary;
+    final bool includeMore;
     if (role == 'Waiter') {
       primary = const [5, 1, 3, 6];
+      includeMore = false;
     } else if (role == 'Kitchen') {
       primary = const [4, 1];
+      includeMore = false;
     } else if (role == 'Cashier') {
       primary = const [5, 3, 1, 10];
+      includeMore = true;
     } else {
-      primary = const [0, 1, 2, 3];
+      primary = const [0, 3, 5, 1];
+      includeMore = true;
     }
+    final shortLabels = <int, String>{
+      0: 'Home',
+      1: 'Orders',
+      3: 'Tables',
+      4: 'KDS',
+      5: 'POS',
+      6: 'Waiter',
+      10: 'Reports',
+    };
     final selectedIndex = primary.contains(selected)
         ? primary.indexOf(selected)
-        : 0;
+        : (includeMore ? primary.length : 0);
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+        border: const Border(
+          top: BorderSide(color: Color(0xFFE5E7EB), width: 1),
+        ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.08),
-            blurRadius: 20,
-            offset: const Offset(0, -4),
+            color: Colors.black.withValues(alpha: 0.04),
+            blurRadius: 12,
+            offset: const Offset(0, -2),
           ),
         ],
       ),
-      child: ClipRRect(
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
-        child: NavigationBar(
-          height: 68,
-          elevation: 0,
-          backgroundColor: Colors.transparent,
-          indicatorColor: HospitalityColors.softSaffron,
-          selectedIndex: selectedIndex,
-          onDestinationSelected: (value) {
-            HapticFeedback.selectionClick();
-            if (value < primary.length) {
-              setState(() => selected = primary[value]);
-            }
-          },
-          destinations: [
-            ...primary.map(
-              (page) => NavigationDestination(
-                icon: Icon(items[page].$1),
-                selectedIcon: Icon(
-                  items[page].$1,
-                  color: HospitalityColors.saffronDark,
-                ),
-                label: items[page].$2,
+      child: NavigationBar(
+        height: 64,
+        elevation: 0,
+        backgroundColor: Colors.white,
+        indicatorColor: const Color(0xFFFEF2F2),
+        selectedIndex: selectedIndex,
+        onDestinationSelected: (value) {
+          HapticFeedback.selectionClick();
+          if (value < primary.length) {
+            setState(() => selected = primary[value]);
+          } else if (includeMore && allowed.isNotEmpty) {
+            scaffoldKey.currentState?.openDrawer();
+          }
+        },
+        destinations: [
+          ...primary.map(
+            (page) => NavigationDestination(
+              icon: Icon(
+                items[page].$1,
+                color: const Color(0xFF64748B),
               ),
+              selectedIcon: Icon(
+                items[page].$1,
+                color: const Color(0xFFD92D20),
+              ),
+              label: shortLabels[page] ?? items[page].$2,
             ),
-          ],
-        ),
+          ),
+          if (includeMore)
+            const NavigationDestination(
+              icon: Icon(Icons.menu_rounded, color: Color(0xFF64748B)),
+              selectedIcon: Icon(Icons.menu_rounded, color: Color(0xFFD92D20)),
+              label: 'More',
+            ),
+        ],
       ),
     );
   }
@@ -598,6 +623,34 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     ),
                   )
                   .toList(),
+            ),
+          if (!wide && _allowedPages(role).contains(11))
+            IconButton(
+              tooltip: 'Printer Setup',
+              onPressed: () => setState(() => selected = 11),
+              icon: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  const Icon(Icons.print_outlined),
+                  Positioned(
+                    right: -2,
+                    top: -2,
+                    child: Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: '${LocalStorage.getPrinterConfig()['mac'] ?? ''}'
+                                .trim()
+                                .isNotEmpty
+                            ? const Color(0xFF059669)
+                            : const Color(0xFF94A3B8),
+                        border: Border.all(color: Colors.white, width: 1.2),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           IconButton(
             tooltip: 'Plans & Online Activation',
@@ -1205,18 +1258,19 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             );
           },
         ),
-        const SizedBox(height: 16),
-        // Compact Mehmaan AI Brain Strip
+        const SizedBox(height: 14),
+        // Quiet, minimal live operations summary bar (AI insights live in Reports)
         Container(
           width: double.infinity,
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(
-            color: const Color(0xFF0F172A),
-            borderRadius: BorderRadius.circular(14),
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0xFFE5E7EB)),
           ),
           child: Wrap(
             spacing: 12,
-            runSpacing: 8,
+            runSpacing: 6,
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
@@ -1224,66 +1278,39 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Container(
-                    padding: const EdgeInsets.all(7),
+                    width: 8,
+                    height: 8,
                     decoration: BoxDecoration(
-                      color: const Color(0xFFD92D20),
-                      borderRadius: BorderRadius.circular(9),
-                    ),
-                    child: const Icon(
-                      Icons.auto_awesome_rounded,
-                      color: Colors.white,
-                      size: 17,
+                      shape: BoxShape.circle,
+                      color: (pending > 0 || unpaidCount > 0)
+                          ? const Color(0xFFD97706)
+                          : const Color(0xFF059669),
                     ),
                   ),
-                  const SizedBox(width: 10),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Mehmaan AI Brain · Live Pulse',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 13.5,
-                        ),
-                      ),
-                      Text(
-                        '${pending > 0 ? '$pending kitchen KOT waiting · ' : ''}'
-                        '${unavailable > 0 ? '$unavailable dish(es) sold out · ' : ''}'
-                        '${unpaidCount > 0 ? '$unpaidCount unpaid bill(s) open' : 'All operations on track'}',
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.78),
-                          fontSize: 12,
-                        ),
-                      ),
-                    ],
+                  const SizedBox(width: 8),
+                  Text(
+                    '${pending > 0 ? '$pending KOT waiting · ' : ''}'
+                    '${unavailable > 0 ? '$unavailable sold out · ' : ''}'
+                    '${unpaidCount > 0 ? '$unpaidCount unpaid bill(s) open' : 'All operations running smoothly'}',
+                    style: const TextStyle(
+                      color: Color(0xFF334155),
+                      fontWeight: FontWeight.w600,
+                      fontSize: 13,
+                    ),
                   ),
                 ],
               ),
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                children: [
-                  OutlinedButton(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: Colors.white,
-                      side: BorderSide(color: Colors.white.withValues(alpha: 0.28)),
-                      visualDensity: VisualDensity.compact,
-                    ),
-                    onPressed: () => setState(() => selected = 10),
-                    child: const Text('Health & Profit'),
-                  ),
-                  FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xFFD92D20),
-                      foregroundColor: Colors.white,
-                      visualDensity: VisualDensity.compact,
-                    ),
-                    onPressed: () => setState(() => selected = 10),
-                    icon: const Icon(Icons.bolt_rounded, size: 15),
-                    label: const Text('Ask AI Copilot'),
-                  ),
-                ],
+              TextButton.icon(
+                style: TextButton.styleFrom(
+                  foregroundColor: const Color(0xFF0F172A),
+                  visualDensity: VisualDensity.compact,
+                ),
+                onPressed: () => setState(() => selected = 10),
+                icon: const Icon(Icons.bar_chart_rounded, size: 16),
+                label: const Text(
+                  'Reports & Insights',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
               ),
             ],
           ),
