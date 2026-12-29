@@ -4508,21 +4508,31 @@ class AdminOperationsPanel extends StatelessWidget {
                       ],
                     ),
                   ),
-                  Wrap(
-                    spacing: 10,
-                    runSpacing: 10,
-                    children: entry.value.map((table) {
-                      final tid = '${table['_id'] ?? ''}';
-                      return _petpoojaTableTile(
-                        context,
-                        table,
-                        allTables: tables,
-                        runningTotal: runningTotals[tid] ?? 0,
-                        runningOrders: runningOrdersByTable[tid] ?? const [],
-                        oldestOrderAt: oldestOrderTimeByTable[tid],
-                        isBillReady: billRequestedTables.contains(tid),
+                  LayoutBuilder(
+                    builder: (_, box) {
+                      final isPhone = box.maxWidth < 520;
+                      final gap = isPhone ? 8.0 : 10.0;
+                      final tileWidth = isPhone
+                          ? (box.maxWidth - gap * 2) / 3
+                          : 132.0;
+                      return Wrap(
+                        spacing: gap,
+                        runSpacing: gap,
+                        children: entry.value.map((table) {
+                          final tid = '${table['_id'] ?? ''}';
+                          return _petpoojaTableTile(
+                            context,
+                            table,
+                            tileWidth: tileWidth,
+                            allTables: tables,
+                            runningTotal: runningTotals[tid] ?? 0,
+                            runningOrders: runningOrdersByTable[tid] ?? const [],
+                            oldestOrderAt: oldestOrderTimeByTable[tid],
+                            isBillReady: billRequestedTables.contains(tid),
+                          );
+                        }).toList(),
                       );
-                    }).toList(),
+                    },
                   ),
                   const SizedBox(height: 18),
                 ],
@@ -4560,6 +4570,7 @@ class AdminOperationsPanel extends StatelessWidget {
   Widget _petpoojaTableTile(
     BuildContext context,
     Map<String, dynamic> table, {
+    double tileWidth = 132,
     required List<Map<String, dynamic>> allTables,
     required double runningTotal,
     required List<Map<String, dynamic>> runningOrders,
@@ -4602,8 +4613,8 @@ class AdminOperationsPanel extends StatelessWidget {
     }
 
     return SizedBox(
-      width: 132,
-      height: 102,
+      width: tileWidth,
+      height: tileWidth < 120 ? 96 : 102,
       child: Material(
         color: bgColor,
         shape: RoundedRectangleBorder(

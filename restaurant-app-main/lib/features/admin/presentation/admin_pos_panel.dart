@@ -695,35 +695,20 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
     }
     final menu = _menu();
     return Stack(
-            children: [
-              Padding(
-                padding: EdgeInsets.only(bottom: cart.isNotEmpty ? 88 : 0),
-                child: Column(
-                  children: [
-                    menu,
-                    const SizedBox(height: 16),
-                    checkout,
-                  ],
-                ),
-              ),
-              TextButton.icon(
-                onPressed: busy ? null : _addOpenItemDialog,
-                style: TextButton.styleFrom(
-                  foregroundColor: const Color(0xFF1F2937),
-                  visualDensity: VisualDensity.compact,
-                ),
-                icon: const Icon(Icons.add_box_outlined, size: 16),
-                label: const Text('Open Item'),
-              ),
-              if (cart.isNotEmpty)
-                Positioned(
-                  left: 12,
-                  right: 12,
-                  bottom: 12,
-                  child: _floatingCartBar(context, checkout),
-                ),
-            ],
-          );
+      children: [
+        Padding(
+          padding: EdgeInsets.only(bottom: cart.isNotEmpty ? 88 : 8),
+          child: menu,
+        ),
+        if (cart.isNotEmpty)
+          Positioned(
+            left: 12,
+            right: 12,
+            bottom: 12,
+            child: _floatingCartBar(context, checkout),
+          ),
+      ],
+    );
   }
 
   void _openMobileCheckout(BuildContext context, Widget checkoutWidget) {
