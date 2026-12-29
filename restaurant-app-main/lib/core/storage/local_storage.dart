@@ -836,6 +836,45 @@ class LocalStorage {
 
   static Future<void> clearCustomerTableSession() async =>
       Hive.box(_boxName).delete(_customerTableSessionKey);
+
+  static const String _btPrinterKey = 'bt_thermal_printer_config';
+
+  static Map<String, dynamic> getPrinterConfig() {
+    try {
+      final value = Hive.box(_boxName).get(_btPrinterKey);
+      if (value is Map) {
+        return {
+          'mac': '',
+          'name': '',
+          'paperWidth': 58,
+          'autoPrintKot': true,
+          'autoPrintBill': true,
+          'printUpiQr': true,
+          ...Map<String, dynamic>.from(value),
+        };
+      }
+    } catch (_) {}
+    return {
+      'mac': '',
+      'name': '',
+      'paperWidth': 58,
+      'autoPrintKot': true,
+      'autoPrintBill': true,
+      'printUpiQr': true,
+    };
+  }
+
+  static Future<void> savePrinterConfig(Map<String, dynamic> config) async {
+    try {
+      final current = getPrinterConfig();
+      await Hive.box(_boxName).put(_btPrinterKey, {...current, ...config});
+    } catch (_) {}
+  }
+
+  static Future<void> clearPrinterDevice() async {
+    await savePrinterConfig({'mac': '', 'name': ''});
+  }
+
   static Future<void> clearToken() async {
     final box = Hive.box(_boxName);
     await box.delete(_tokenKey);

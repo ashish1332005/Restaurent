@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/network/restaurant_api.dart';
+import '../../../core/services/bluetooth_print_service.dart';
 import '../../../core/services/receipt_print_service.dart';
+import '../../../core/storage/local_storage.dart';
 import '../../../core/theme/hospitality_theme.dart';
 
 class AdminKitchenPanel extends StatefulWidget {
@@ -472,7 +474,9 @@ class _AdminKitchenPanelState extends State<AdminKitchenPanel> {
     final id = '${order['_id'] ?? ''}';
     if (id.isEmpty) return;
     try {
-      final data = await RestaurantApi.getKotReceipt(id, width: 80);
+      final paperWidth =
+          (LocalStorage.getPrinterConfig()['paperWidth'] as num?)?.toInt() ?? 80;
+      final data = await RestaurantApi.getKotReceipt(id, width: paperWidth);
       final rawText = '${data['rawText'] ?? ''}'.trim();
       if (rawText.isEmpty) return;
       if (kIsWeb) {
@@ -483,25 +487,46 @@ class _AdminKitchenPanelState extends State<AdminKitchenPanel> {
         final html =
             '<div class="receipt"><pre style="margin:0;font-size:11px;line-height:1.35;white-space:pre-wrap;font-family:monospace;">$escaped</pre></div>';
         await printReceiptHtml(html, title: 'KOT Slip');
-      } else if (mounted) {
-        await showDialog<void>(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            title: const Text('KOT Slip Preview'),
-            content: SingleChildScrollView(
-              child: SelectableText(
-                rawText,
-                style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('Close'),
-              ),
-            ],
-          ),
+      } else {
+        final btRes = await BluetoothPrintService.printRawSlip(
+          rawText: rawText,
+          title: 'KOT SLIP',
+          paperWidthMm: paperWidth,
         );
+        if (btRes.ok) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('KOT sent to Bluetooth thermal printer!'),
+                backgroundColor: Color(0xFF059669),
+              ),
+            );
+          }
+          return;
+        }
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(btRes.message)),
+          );
+          await showDialog<void>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              title: const Text('KOT Slip Preview'),
+              content: SingleChildScrollView(
+                child: SelectableText(
+                  rawText,
+                  style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('Close'),
+                ),
+              ],
+            ),
+          );
+        }
       }
     } catch (e) {
       if (mounted) {

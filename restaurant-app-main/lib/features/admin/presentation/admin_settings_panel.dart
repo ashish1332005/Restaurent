@@ -10,6 +10,7 @@ import '../../../core/network/restaurant_api.dart';
 import '../../../core/services/report_download_service.dart';
 import '../../../core/storage/local_storage.dart';
 import '../../../core/services/location_service.dart';
+import 'printer_setup_panel.dart';
 
 class AdminSettingsPanel extends StatefulWidget {
   const AdminSettingsPanel({super.key, required this.branchId});
@@ -202,6 +203,7 @@ class _AdminSettingsPanelState extends State<AdminSettingsPanel> {
       (Icons.palette_outlined, 'QR Menu'),
       (Icons.receipt_long_outlined, 'Billing & UPI'),
       (Icons.apps_outlined, 'More'),
+      (Icons.print_outlined, 'Printer'),
     ];
     return Form(
       key: formKey,
@@ -356,9 +358,11 @@ class _AdminSettingsPanelState extends State<AdminSettingsPanel> {
                         );
                 },
               )
+            else if (_settingsTab == 3)
+              _moreActionsCard()
             else
-              _moreActionsCard(),
-            if (_settingsTab != 3) ...[
+              PrinterSetupPanel(restaurantName: name.text),
+            if (_settingsTab != 3 && _settingsTab != 4) ...[
               const SizedBox(height: 16),
               Align(
                 alignment: Alignment.centerRight,

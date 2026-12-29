@@ -13,6 +13,7 @@ import '../../../core/storage/local_storage.dart';
 import '../../../core/theme/hospitality_theme.dart';
 import '../../../core/theme/royal_admin_ui.dart';
 import '../../../core/theme/headless_select_field.dart';
+import '../../../core/services/bluetooth_print_service.dart';
 import '../../../core/services/qr_download_service.dart';
 import '../../../core/services/receipt_print_service.dart';
 import 'admin_attendance_panel.dart';
@@ -5844,11 +5845,13 @@ class AdminOperationsPanel extends StatelessWidget {
   }) async {
     if (orderId.isEmpty) return;
     try {
+      final paperWidth =
+          (LocalStorage.getPrinterConfig()['paperWidth'] as num?)?.toInt() ?? 80;
       final data = isKot
-          ? await RestaurantApi.getKotReceipt(orderId, width: 80)
+          ? await RestaurantApi.getKotReceipt(orderId, width: paperWidth)
           : await RestaurantApi.getBillReceipt(
               orderId,
-              width: 80,
+              width: paperWidth,
               reprint: reprint,
             );
       final rawText = '${data['rawText'] ?? ''}';
@@ -5874,34 +5877,54 @@ class AdminOperationsPanel extends StatelessWidget {
         final html =
             '<div class="receipt"><pre style="margin:0;font-size:11px;line-height:1.35;white-space:pre-wrap;font-family:monospace;">$escaped</pre>$qrBlock</div>';
         await printReceiptHtml(html, title: isKot ? 'KOT Slip' : 'Thermal Bill');
-      } else if (context.mounted) {
-        await showDialog<void>(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            title: Text(isKot ? 'KOT Thermal Slip' : 'Customer Bill Receipt'),
-            content: SingleChildScrollView(
-              child: SelectableText(
-                rawText,
-                style: const TextStyle(fontFamily: 'monospace', fontSize: 11.5),
-              ),
-            ),
-            actions: [
-              TextButton.icon(
-                onPressed: () {
-                  Clipboard.setData(ClipboardData(text: rawText));
-                  Navigator.pop(ctx);
-                  _message(context, 'Receipt copied for Bluetooth printer.');
-                },
-                icon: const Icon(Icons.copy_rounded, size: 16),
-                label: const Text('Copy'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('Close'),
-              ),
-            ],
-          ),
+      } else {
+        final btRes = await BluetoothPrintService.printRawSlip(
+          rawText: rawText,
+          upiString: isKot ? null : '${data['upiString'] ?? ''}'.trim(),
+          title: isKot ? 'KOT SLIP' : null,
+          paperWidthMm: paperWidth,
         );
+        if (btRes.ok) {
+          if (context.mounted) {
+            _message(
+              context,
+              isKot
+                  ? 'KOT printed on Bluetooth printer!'
+                  : 'Bill printed on Bluetooth printer!',
+            );
+          }
+          return;
+        }
+        if (context.mounted) {
+          _message(context, btRes.message);
+          await showDialog<void>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              title: Text(isKot ? 'KOT Thermal Slip' : 'Customer Bill Receipt'),
+              content: SingleChildScrollView(
+                child: SelectableText(
+                  rawText,
+                  style: const TextStyle(fontFamily: 'monospace', fontSize: 11.5),
+                ),
+              ),
+              actions: [
+                TextButton.icon(
+                  onPressed: () {
+                    Clipboard.setData(ClipboardData(text: rawText));
+                    Navigator.pop(ctx);
+                    _message(context, 'Receipt copied for Bluetooth printer.');
+                  },
+                  icon: const Icon(Icons.copy_rounded, size: 16),
+                  label: const Text('Copy'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('Close'),
+                ),
+              ],
+            ),
+          );
+        }
       }
     } catch (e) {
       if (context.mounted) _message(context, RestaurantApi.messageFor(e));

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../core/network/restaurant_api.dart';
+import '../../../core/services/bluetooth_print_service.dart';
 import '../../../core/services/offline_pos_queue.dart';
 import '../../../core/services/receipt_print_service.dart';
 import '../../../core/storage/local_storage.dart';
@@ -178,9 +179,11 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
   Future<void> _printOrderReceipt(String orderId, {bool isKot = false}) async {
     if (orderId.isEmpty) return;
     try {
+      final paperWidth =
+          (LocalStorage.getPrinterConfig()['paperWidth'] as num?)?.toInt() ?? 80;
       final data = isKot
-          ? await RestaurantApi.getKotReceipt(orderId, width: 80)
-          : await RestaurantApi.getBillReceipt(orderId, width: 80);
+          ? await RestaurantApi.getKotReceipt(orderId, width: paperWidth)
+          : await RestaurantApi.getBillReceipt(orderId, width: paperWidth);
       final rawText = '${data['rawText'] ?? ''}';
       if (rawText.trim().isEmpty) {
         _message('Receipt data is empty.');
@@ -204,7 +207,22 @@ class _AdminPosPanelState extends State<AdminPosPanel> {
           title: isKot ? 'KOT Slip' : 'Thermal Bill',
         );
       } else {
+        final btRes = await BluetoothPrintService.printRawSlip(
+          rawText: rawText,
+          upiString: isKot ? null : '${data['upiString'] ?? ''}'.trim(),
+          title: isKot ? 'KOT SLIP' : null,
+          paperWidthMm: paperWidth,
+        );
+        if (btRes.ok) {
+          _message(
+            isKot
+                ? 'KOT printed on Bluetooth printer!'
+                : 'Bill printed on Bluetooth printer!',
+          );
+          return;
+        }
         if (!mounted) return;
+        _message(btRes.message);
         await showDialog<void>(
           context: context,
           builder: (ctx) => AlertDialog(
